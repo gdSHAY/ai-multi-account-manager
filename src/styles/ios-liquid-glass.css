@@ -1,0 +1,505 @@
+/* ============================================================================
+   RYB-Switch · Apple iOS 26 + Glisse Liquid Glass Design System
+   Uses Glisse's --lg-* tokens, continuous squircle geometry, frosted glass
+   surfaces, specular inset rim lighting, and tactile spring press feedback.
+   ============================================================================ */
+
+:root {
+  /* Apple iOS 26 System Typography */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text",
+    "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Segoe UI", sans-serif;
+
+  /* Apple iOS 26 System Palette */
+  --primary: #007aff;
+  --primary-hover: #0066d6;
+  --primary-light: rgba(0, 122, 255, 0.14);
+  --accent: #5ac8fa;
+  --success: #34c759;
+  --warning: #ff9500;
+  --warning-strong: #ff6b00;
+  --danger: #ff3b30;
+
+  /* Glisse Liquid Glass Theme Tokens */
+  --lg-corner-shape: squircle;
+  --lg-fill: #007aff;
+  --lg-on: #34c759;
+  --lg-destructive: #ff3b30;
+  --lg-glass: rgba(255, 255, 255, 0.62);
+  --lg-glass-active: rgba(235, 240, 248, 0.86);
+  --lg-blur: 20px;
+  --lg-rim-shine: 0.36;
+
+  /* Light Frosted Surfaces */
+  --bg-primary: #f2f4f8;
+  --bg-secondary: rgba(255, 255, 255, 0.84);
+  --bg-surface: rgba(255, 255, 255, 0.86);
+  --bg-tertiary: rgba(120, 120, 128, 0.09);
+  --bg-card: rgba(255, 255, 255, 0.68);
+  --bg-hover: rgba(0, 122, 255, 0.08);
+  --border: rgba(15, 23, 42, 0.09);
+  --border-light: rgba(15, 23, 42, 0.06);
+
+  /* Elevated iOS Shadows */
+  --shadow-sm: 0 2px 10px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 10px 30px rgba(15, 23, 42, 0.09);
+  --shadow-lg: 0 18px 44px rgba(15, 23, 42, 0.13);
+
+  /* iOS Continuous Radii */
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --radius-xl: 28px;
+  --radius-full: 9999px;
+
+  /* Glass Material Helpers */
+  --ios-glass-fill: rgba(255, 255, 255, 0.64);
+  --ios-glass-elevated: rgba(255, 255, 255, 0.78);
+  --ios-glass-border: rgba(255, 255, 255, 0.72);
+  --ios-glass-outer: rgba(15, 23, 42, 0.08);
+  --ios-glass-rim:
+    inset 0 1px 0 rgba(255, 255, 255, 0.86),
+    inset 0 -0.5px 0 rgba(15, 23, 42, 0.06),
+    0 0 0 0.5px rgba(15, 23, 42, 0.07);
+  --ios-btn-glass-bg: rgba(255, 255, 255, 0.58);
+  --ios-btn-glass-hover: rgba(255, 255, 255, 0.82);
+  --ios-btn-glass-active: rgba(232, 238, 248, 0.92);
+  --ios-btn-glass-rim:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    inset 0 -1px 0 rgba(15, 23, 42, 0.07),
+    0 0 0 0.5px rgba(15, 23, 42, 0.08),
+    0 3px 10px rgba(15, 23, 42, 0.07);
+}
+
+[data-theme="dark"] {
+  --primary: #0a84ff;
+  --primary-hover: #409cff;
+  --primary-light: rgba(10, 132, 255, 0.22);
+  --accent: #64d2ff;
+  --success: #30d158;
+  --warning: #ff9f0a;
+  --danger: #ff453a;
+
+  --lg-fill: #0a84ff;
+  --lg-on: #30d158;
+  --lg-destructive: #ff453a;
+  --lg-glass: rgba(34, 38, 48, 0.62);
+  --lg-glass-active: rgba(58, 64, 78, 0.78);
+  --lg-rim-shine: 0.18;
+
+  --bg-primary: #080c16;
+  --bg-secondary: rgba(26, 29, 38, 0.86);
+  --bg-surface: rgba(24, 27, 36, 0.88);
+  --bg-tertiary: rgba(118, 118, 128, 0.22);
+  --bg-card: rgba(26, 30, 42, 0.62);
+  --bg-hover: rgba(255, 255, 255, 0.09);
+  --border: rgba(255, 255, 255, 0.11);
+  --border-light: rgba(255, 255, 255, 0.07);
+
+  --shadow-sm: 0 2px 12px rgba(0, 0, 0, 0.34);
+  --shadow-md: 0 12px 34px rgba(0, 0, 0, 0.44);
+  --shadow-lg: 0 22px 52px rgba(0, 0, 0, 0.56);
+
+  --ios-glass-fill: rgba(24, 28, 40, 0.62);
+  --ios-glass-elevated: rgba(32, 36, 50, 0.78);
+  --ios-glass-border: rgba(255, 255, 255, 0.14);
+  --ios-glass-outer: rgba(255, 255, 255, 0.08);
+  --ios-glass-rim:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -0.5px 0 rgba(255, 255, 255, 0.04),
+    0 0 0 0.5px rgba(255, 255, 255, 0.09);
+  --ios-btn-glass-bg: rgba(255, 255, 255, 0.10);
+  --ios-btn-glass-hover: rgba(255, 255, 255, 0.17);
+  --ios-btn-glass-active: rgba(255, 255, 255, 0.24);
+  --ios-btn-glass-rim:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.22),
+    0 0 0 0.5px rgba(255, 255, 255, 0.12),
+    0 4px 14px rgba(0, 0, 0, 0.34);
+}
+
+/* Custom Brand Icon */
+.ryb-brand-icon {
+  display: block;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  object-fit: cover;
+  filter: drop-shadow(0 4px 10px rgba(0, 122, 255, 0.28));
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.brand-logo.rocket-easter-egg {
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  overflow: visible;
+}
+
+.brand-logo.rocket-easter-egg:hover .ryb-brand-icon {
+  transform: scale(1.06);
+}
+
+.app-icon-squircle .ryb-about-icon {
+  width: 84px;
+  height: 84px;
+  border-radius: 20px;
+  display: block;
+  filter: drop-shadow(0 10px 24px rgba(0, 122, 255, 0.32));
+}
+
+.app-icon-squircle {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+/* Keep opaque base on html/body so boot splash inherits it; keep app-container transparent for ambient iOS mesh */
+html,
+body {
+  background: var(--bg-primary) !important;
+}
+
+.app-container {
+  background: transparent !important;
+}
+
+/* ============================================================================
+   iOS 26 Frosted Liquid Glass Sidebar & Popover
+   ============================================================================ */
+.side-nav {
+  background: var(--ios-glass-fill) !important;
+  backdrop-filter: blur(28px) saturate(195%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(195%) !important;
+  border: 0 !important;
+  box-shadow: var(--ios-glass-rim), var(--shadow-lg) !important;
+  corner-shape: squircle;
+}
+
+.side-nav .nav-item {
+  border-radius: 14px !important;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 180ms ease,
+    color 180ms ease,
+    box-shadow 180ms ease !important;
+}
+
+.side-nav .nav-item:hover {
+  background: rgba(120, 120, 128, 0.14) !important;
+}
+
+.side-nav .nav-item.active {
+  background: linear-gradient(180deg, rgba(0, 122, 255, 0.18), rgba(0, 122, 255, 0.11)) !important;
+  color: var(--primary) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 0 0 0.5px rgba(0, 122, 255, 0.22) !important;
+}
+
+[data-theme="dark"] .side-nav .nav-item.active {
+  background: linear-gradient(180deg, rgba(10, 132, 255, 0.34), rgba(10, 132, 255, 0.22)) !important;
+  color: #ffffff !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 0 0 0.5px rgba(10, 132, 255, 0.40) !important;
+}
+
+.side-nav-more-popover {
+  background: var(--ios-glass-elevated) !important;
+  backdrop-filter: blur(30px) saturate(200%) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(200%) !important;
+  border: 0 !important;
+  border-radius: 22px !important;
+  box-shadow: var(--ios-glass-rim), var(--shadow-lg) !important;
+}
+
+.app-container-side-nav-classic {
+  --side-nav-classic-main-gap: 32px;
+}
+
+.side-nav-layout-switch-trigger.lg-button,
+.side-nav-classic-handle.lg-button {
+  padding: 0 !important;
+}
+
+.side-nav-classic-handle.lg-button {
+  width: 26px !important;
+  height: 26px !important;
+  border-radius: 9999px !important;
+  justify-content: center !important;
+  transform: translate(calc(var(--side-nav-classic-width-expanded) - 13px), -50%) !important;
+}
+
+.side-nav-classic-handle.side-nav-classic-handle-collapsed.lg-button {
+  transform: translate(calc(var(--side-nav-classic-width-collapsed) - 13px), -50%) !important;
+}
+
+.side-nav-classic-handle.lg-button > svg {
+  width: 14px !important;
+  height: 14px !important;
+}
+
+/* ============================================================================
+   iOS 26 Segmented Glass Tab Bars & Toolbars
+   ============================================================================ */
+.toolbar,
+.page-tabs.filter-tabs,
+.filter-tabs,
+.installed-version-badge {
+  background: var(--ios-glass-fill) !important;
+  backdrop-filter: blur(24px) saturate(185%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(185%) !important;
+  border: 0 !important;
+  box-shadow: var(--ios-glass-rim), var(--shadow-sm) !important;
+}
+
+.page-tabs.filter-tabs,
+.filter-tabs {
+  border-radius: 9999px !important;
+  padding: 5px !important;
+}
+
+.toolbar {
+  border-radius: 22px !important;
+}
+
+/* ============================================================================
+   iOS 26 Inset Grouped Cards & Account Tiles
+   ============================================================================ */
+.card,
+.account-card,
+.account-mini-card,
+.dashboard-card,
+.group-card,
+.settings-group,
+.stat-card,
+.platform-card,
+.overview-card,
+.manual-card,
+.manual-section,
+.credit-item,
+.log-entry-fab {
+  background: var(--ios-glass-fill) !important;
+  backdrop-filter: blur(22px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(180%) !important;
+  border: 0 !important;
+  border-radius: 20px !important;
+  box-shadow: var(--ios-glass-rim), var(--shadow-sm) !important;
+  corner-shape: squircle;
+}
+
+.log-entry-fab {
+  border-radius: 9999px !important;
+}
+
+.stat-card:hover,
+.account-card:hover,
+.account-mini-card:hover,
+.credit-item:hover {
+  box-shadow: var(--ios-glass-rim), var(--shadow-md) !important;
+}
+
+/* Crisp iOS Settings hairline dividers */
+.settings-row {
+  border-bottom-color: var(--border-light) !important;
+}
+
+/* iOS 26 Sheets & Modals */
+.modal-overlay,
+.close-dialog-overlay,
+.qs-overlay {
+  background: rgba(10, 14, 24, 0.32) !important;
+  backdrop-filter: blur(10px) saturate(130%) !important;
+  -webkit-backdrop-filter: blur(10px) saturate(130%) !important;
+}
+
+.modal,
+.modal-content,
+.codex-batch-import-modal,
+.close-dialog,
+.qs-popover {
+  background: var(--ios-glass-elevated) !important;
+  backdrop-filter: blur(34px) saturate(200%) !important;
+  -webkit-backdrop-filter: blur(34px) saturate(200%) !important;
+  border: 0 !important;
+  border-radius: 26px !important;
+  box-shadow: var(--ios-glass-rim), var(--shadow-lg) !important;
+  corner-shape: squircle;
+}
+
+/* iOS 26 Inputs & Search Pills */
+.search-box input {
+  border-radius: 9999px !important;
+  background: var(--ios-glass-fill) !important;
+  backdrop-filter: blur(16px) saturate(170%) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(170%) !important;
+  border: 0 !important;
+  box-shadow: var(--ios-glass-rim) !important;
+}
+
+.search-box input:focus {
+  box-shadow: var(--ios-glass-rim), 0 0 0 3px var(--primary-light) !important;
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+select,
+textarea {
+  border-radius: 14px;
+}
+
+/* ============================================================================
+   Authentic iOS Pill Toggle Switch
+   ============================================================================ */
+.switch .slider {
+  border-radius: 9999px !important;
+  background: rgba(120, 120, 128, 0.28) !important;
+  transition: background-color 240ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+.switch input:checked + .slider {
+  background: var(--success) !important;
+}
+
+.switch .slider::before {
+  border-radius: 9999px !important;
+  background: #ffffff !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18), 0 0 0 0.5px rgba(0, 0, 0, 0.04) !important;
+  transition: transform 240ms cubic-bezier(0.34, 1.4, 0.5, 1) !important;
+}
+
+/* ============================================================================
+   Glisse Liquid Glass Buttons (Applied globally via GlisseButtonEnhancer)
+   ============================================================================ */
+.ryb-glisse-btn {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: 9999px !important;
+  border: 0 !important;
+  background: var(--ios-btn-glass-bg) !important;
+  backdrop-filter: blur(14px) saturate(190%) brightness(1.03) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(190%) brightness(1.03) !important;
+  box-shadow: var(--ios-btn-glass-rim) !important;
+  transition:
+    transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 180ms ease,
+    box-shadow 180ms ease !important;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ryb-glisse-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(
+    circle 140px at var(--lg-x, 50%) var(--lg-y, 50%),
+    rgba(255, 255, 255, 0.42),
+    rgba(255, 255, 255, 0.12) 48%,
+    transparent 74%
+  );
+  opacity: 0;
+  transition: opacity 220ms ease;
+  z-index: 0;
+}
+
+.ryb-glisse-btn > * {
+  position: relative;
+  z-index: 1;
+}
+
+.ryb-glisse-btn:hover:not(:disabled) {
+  background: var(--ios-btn-glass-hover) !important;
+}
+
+.ryb-glisse-btn[data-ryb-pressed]:not(:disabled),
+.ryb-glisse-btn:active:not(:disabled) {
+  transform: scale(1.035);
+  background: var(--ios-btn-glass-active) !important;
+  transition-duration: 90ms, 60ms, 60ms !important;
+}
+
+.ryb-glisse-btn[data-ryb-pressed]::after,
+.ryb-glisse-btn:active::after {
+  opacity: 1;
+  transition-duration: 0ms;
+}
+
+/* Primary Filled Liquid Glass (iOS System Blue) */
+.ryb-glisse-btn.ryb-glisse-primary {
+  background: linear-gradient(180deg, rgba(25, 142, 255, 0.94), rgba(0, 112, 243, 0.92)) !important;
+  color: #ffffff !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.46),
+    inset 0 -1px 0 rgba(0, 48, 120, 0.25),
+    0 6px 18px rgba(0, 122, 255, 0.30) !important;
+}
+
+.ryb-glisse-btn.ryb-glisse-primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, rgba(45, 152, 255, 0.98), rgba(0, 122, 255, 0.96)) !important;
+}
+
+/* Destructive Liquid Glass (iOS System Red) */
+.ryb-glisse-btn.ryb-glisse-danger {
+  background: linear-gradient(180deg, rgba(255, 82, 72, 0.92), rgba(255, 59, 48, 0.90)) !important;
+  color: #ffffff !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.38),
+    inset 0 -1px 0 rgba(140, 12, 8, 0.25),
+    0 6px 16px rgba(255, 59, 48, 0.28) !important;
+}
+
+/* Subtle Ghost Liquid Glass */
+.ryb-glisse-btn.ryb-glisse-ghost {
+  background: rgba(255, 255, 255, 0.26) !important;
+  box-shadow:
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.55),
+    0 0 0 0.5px rgba(15, 23, 42, 0.06) !important;
+}
+
+[data-theme="dark"] .ryb-glisse-btn.ryb-glisse-ghost {
+  background: rgba(255, 255, 255, 0.06) !important;
+  box-shadow:
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.16),
+    0 0 0 0.5px rgba(255, 255, 255, 0.08) !important;
+}
+
+/* Segmented Filter Tab Buttons */
+.filter-tab.ryb-glisse-btn {
+  background: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.filter-tab.ryb-glisse-btn:hover:not(:disabled) {
+  background: rgba(120, 120, 128, 0.10) !important;
+}
+
+.filter-tab.ryb-glisse-btn.active {
+  background: var(--ios-btn-glass-hover) !important;
+  box-shadow: var(--ios-btn-glass-rim) !important;
+  color: var(--text-primary) !important;
+}
+
+/* Dashboard stat tile cards keep card geometry instead of pill radius */
+.stat-card-button.ryb-glisse-btn,
+.credit-item.ryb-glisse-btn {
+  border-radius: 20px !important;
+  background: var(--ios-glass-fill) !important;
+  box-shadow: var(--ios-glass-rim), var(--shadow-sm) !important;
+}
+
+/* Ensure real Glisse Button components inherit clean sizing inside headers/toolbars */
+.lg-button {
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ryb-glisse-btn,
+  .ryb-brand-icon,
+  .switch .slider,
+  .switch .slider::before {
+    transition: none !important;
+  }
+}

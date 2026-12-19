@@ -1,0 +1,30 @@
+/* Isolate just the optional canvas; all existing cards and controls keep their own styles. */
+.app-container:has(> .app-background-layer) { isolation: isolate; }
+.app-background-layer { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+.app-background-surface { position: absolute; inset: 0; overflow: hidden; background: var(--bg-primary); pointer-events: none; }
+.app-background-image { position: absolute; inset: -24px; background-size: cover; background-repeat: no-repeat; }
+.app-background-shade { position: absolute; inset: 0; background: rgba(255, 255, 255, 0.14); }
+[data-theme="dark"] .app-background-shade { background: rgba(5, 8, 18, 0.52); }
+
+/* Apple iOS 26 luminous mesh backdrop for authentic Liquid Glass refraction */
+.ios-ambient-backdrop {
+  position: absolute;
+  inset: -40px;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 68% 58% at 14% 12%, rgba(0, 122, 255, 0.16), transparent 62%),
+    radial-gradient(ellipse 62% 54% at 86% 18%, rgba(90, 200, 250, 0.18), transparent 58%),
+    radial-gradient(ellipse 56% 52% at 78% 86%, rgba(175, 132, 255, 0.14), transparent 62%),
+    radial-gradient(ellipse 58% 48% at 18% 84%, rgba(255, 204, 0, 0.10), transparent 60%),
+    radial-gradient(ellipse 46% 40% at 48% 52%, rgba(255, 59, 48, 0.06), transparent 62%),
+    linear-gradient(155deg, #f4f6fb 0%, #eef2fa 48%, #f2f4f9 100%);
+}
+
+[data-theme="dark"] .ios-ambient-backdrop {
+  background:
+    radial-gradient(ellipse 66% 58% at 14% 10%, rgba(10, 132, 255, 0.24), transparent 60%),
+    radial-gradient(ellipse 58% 50% at 88% 16%, rgba(94, 92, 230, 0.22), transparent 58%),
+    radial-gradient(ellipse 54% 52% at 80% 88%, rgba(50, 173, 230, 0.16), transparent 60%),
+    radial-gradient(ellipse 48% 44% at 16% 86%, rgba(255, 69, 58, 0.10), transparent 60%),
+    linear-gradient(160deg, #0b1020 0%, #090d19 52%, #060912 100%);
+}

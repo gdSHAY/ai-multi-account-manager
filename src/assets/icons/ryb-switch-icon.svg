@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" fill="none">
+  <defs>
+    <!-- Deep obsidian-indigo Apple-grade glass base -->
+    <linearGradient id="bg-base" x1="112" y1="64" x2="912" y2="960" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E294E" />
+      <stop offset="46%" stop-color="#101833" />
+      <stop offset="100%" stop-color="#070A16" />
+    </linearGradient>
+
+    <!-- Soft luminous sky-indigo dome bloom -->
+    <radialGradient id="top-bloom" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(512 120) rotate(90) scale(560 700)">
+      <stop offset="0%" stop-color="#64D2FF" stop-opacity="0.32" />
+      <stop offset="50%" stop-color="#5E5CE6" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#070A16" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Ambient RYB bounce glow behind the toggle -->
+    <radialGradient id="red-glow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(270 532) rotate(0) scale(300 240)">
+      <stop offset="0%" stop-color="#FF3B30" stop-opacity="0.38" />
+      <stop offset="100%" stop-color="#FF3B30" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="blue-glow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(750 532) rotate(0) scale(320 260)">
+      <stop offset="0%" stop-color="#0A84FF" stop-opacity="0.45" />
+      <stop offset="100%" stop-color="#0A84FF" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="gold-glow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(512 620) rotate(0) scale(280 180)">
+      <stop offset="0%" stop-color="#FFCC00" stop-opacity="0.24" />
+      <stop offset="100%" stop-color="#FFCC00" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Crisp Liquid Glass specular outer rim -->
+    <linearGradient id="rim-stroke" x1="120" y1="64" x2="904" y2="960" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.72" />
+      <stop offset="28%" stop-color="#C8EBFF" stop-opacity="0.34" />
+      <stop offset="68%" stop-color="#5E5CE6" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.38" />
+    </linearGradient>
+
+    <!-- True RYB prismatic track -->
+    <linearGradient id="ryb-track" x1="168" y1="528" x2="856" y2="528" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF3B30" />
+      <stop offset="28%" stop-color="#FF8D1A" />
+      <stop offset="50%" stop-color="#FFD60A" />
+      <stop offset="74%" stop-color="#38BDF8" />
+      <stop offset="100%" stop-color="#007AFF" />
+    </linearGradient>
+
+    <linearGradient id="track-sheen" x1="512" y1="322" x2="512" y2="545" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.50" />
+      <stop offset="42%" stop-color="#FFFFFF" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+
+    <linearGradient id="track-rim" x1="190" y1="322" x2="834" y2="734" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.80" />
+      <stop offset="48%" stop-color="#FFFFFF" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.48" />
+    </linearGradient>
+
+    <!-- Liquid Glass Lens Thumb -->
+    <radialGradient id="thumb-body" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(618 468) rotate(52) scale(250 250)">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="60%" stop-color="#F2F7FF" />
+      <stop offset="88%" stop-color="#DAE7FF" />
+      <stop offset="100%" stop-color="#C4DAFF" />
+    </radialGradient>
+    <linearGradient id="thumb-gloss" x1="656" y1="364" x2="656" y2="520" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.96" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+
+    <!-- True Apple iOS continuous squircle clip (928x928 centered in 1024x1024) -->
+    <clipPath id="ios-squircle">
+      <rect x="48" y="48" width="928" height="928" rx="228" ry="228" />
+    </clipPath>
+
+    <filter id="track-shadow" x="116" y="294" width="792" height="496" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="24" stdDeviation="30" flood-color="#01030A" flood-opacity="0.62" />
+    </filter>
+    <filter id="thumb-shadow" x="424" y="308" width="464" height="464" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="-8" dy="18" stdDeviation="24" flood-color="#08143A" flood-opacity="0.48" />
+    </filter>
+  </defs>
+
+  <g clip-path="url(#ios-squircle)">
+    <rect x="48" y="48" width="928" height="928" fill="url(#bg-base)" />
+    <rect x="48" y="48" width="928" height="928" fill="url(#top-bloom)" />
+    <rect x="48" y="48" width="928" height="928" fill="url(#red-glow)" />
+    <rect x="48" y="48" width="928" height="928" fill="url(#blue-glow)" />
+    <rect x="48" y="48" width="928" height="928" fill="url(#gold-glow)" />
+
+    <!-- Subtle diagonal upper glass highlight -->
+    <path d="M48 48H976V340C790 250 560 220 340 270C210 300 110 345 48 390V48Z" fill="#FFFFFF" fill-opacity="0.065" />
+
+    <!-- Three signature RYB chromatic indicator dots -->
+    <g>
+      <circle cx="430" cy="236" r="18" fill="#FF453A" />
+      <circle cx="430" cy="236" r="18" stroke="#FFFFFF" stroke-opacity="0.45" stroke-width="3" />
+      <circle cx="512" cy="236" r="18" fill="#FFD60A" />
+      <circle cx="512" cy="236" r="18" stroke="#FFFFFF" stroke-opacity="0.45" stroke-width="3" />
+      <circle cx="594" cy="236" r="18" fill="#0A84FF" />
+      <circle cx="594" cy="236" r="18" stroke="#FFFFFF" stroke-opacity="0.45" stroke-width="3" />
+    </g>
+
+    <!-- Main iOS Liquid Glass switch track -->
+    <g filter="url(#track-shadow)">
+      <rect x="168" y="336" width="688" height="384" rx="192" fill="url(#ryb-track)" />
+      <rect x="168" y="336" width="688" height="384" rx="192" fill="url(#track-sheen)" />
+      <rect x="172" y="340" width="680" height="376" rx="188" stroke="url(#track-rim)" stroke-width="8" />
+    </g>
+
+    <!-- Left subtle frosted power-bar indicator -->
+    <rect x="278" y="472" width="26" height="112" rx="13" fill="#FFFFFF" fill-opacity="0.94" />
+
+    <!-- Right tactile glass lens thumb -->
+    <g filter="url(#thumb-shadow)">
+      <circle cx="656" cy="528" r="158" fill="url(#thumb-body)" />
+      <ellipse cx="656" cy="444" rx="112" ry="62" fill="url(#thumb-gloss)" />
+      <circle cx="656" cy="528" r="154" stroke="#FFFFFF" stroke-opacity="0.95" stroke-width="8" />
+      <circle cx="656" cy="528" r="120" stroke="url(#ryb-track)" stroke-opacity="0.22" stroke-width="7" />
+      <path d="M628 470L696 528L628 586" stroke="#0E152B" stroke-width="28" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.88" />
+    </g>
+
+    <!-- Subtle bottom chin accent bar -->
+    <rect x="380" y="806" width="264" height="14" rx="7" fill="#FFFFFF" fill-opacity="0.16" />
+  </g>
+
+  <!-- Crisp outer glass border -->
+  <rect x="52" y="52" width="920" height="920" rx="224" ry="224" stroke="url(#rim-stroke)" stroke-width="8" />
+</svg>

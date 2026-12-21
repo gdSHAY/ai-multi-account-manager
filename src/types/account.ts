@@ -39,6 +39,7 @@ export interface TokenData {
     email?: string;
     project_id?: string;
     is_gcp_tos?: boolean;
+    oauth_client_key?: string | null;
     granted_scopes?: string | null;
     session_id?: string;
 }
@@ -82,6 +83,8 @@ export interface AgyQuotaCheck {
 
 interface AgyQuotaError {
     reason: string;
+    validation_url?: string;
+    appeal_url?: string;
     detail?: string;
     exit_code?: number;
     cli?: AgyCliDiagnostic;

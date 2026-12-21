@@ -73,6 +73,7 @@ const PAGE_PLATFORM_MAP: Partial<Record<Page, PlatformId>> = {
   workbuddy: 'workbuddy',
   workbuddy_ai: 'workbuddy_ai',
   minimaxcode: 'minimaxcode',
+  muse: 'muse',
 };
 
 const APP_DISPLAY_NAME =
@@ -235,6 +236,12 @@ export function SideNav({
     if (!isClassicLayout || typeof window === 'undefined') {
       setClassicAdaptiveScale((prev) => (prev === 1 ? prev : 1));
       setClassicNavNeedsScroll((prev) => (prev ? false : prev));
+      return;
+    }
+
+    // Minimized windows report a tiny viewport in WebView2; skip recalculation
+    // so the adaptive scale stays stable and doesn't pop back on restore.
+    if (window.innerWidth < 320 || window.innerHeight < 200) {
       return;
     }
 

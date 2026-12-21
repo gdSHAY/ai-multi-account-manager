@@ -99,6 +99,11 @@ const resolvers = {
   zcode: getZcodePlanPresentation,
   t3code: t3codePlan,
   minimaxcode: getMinimaxCodePlanPresentation,
+  muse: (_account: { proxy?: { label?: string } }) => ({
+    label: 'Muse',
+    className: 'raw-value',
+    title: 'Muse',
+  }),
   qoder: getQoderPlanPresentation,
   qoder_cn: getQoderPlanPresentation,
   zed: getZedPlanPresentation,

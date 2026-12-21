@@ -25,6 +25,7 @@ const TRAY_MIGRATED_PLATFORM_IDS: PlatformId[] = [
   'workbuddy',
   'workbuddy_ai',
   'minimaxcode',
+  'muse',
 ];
 const DEFAULT_CODEBUDDY_GROUP_ID = 'codebuddy-suite';
 const DEFAULT_ANTIGRAVITY_GROUP_ID = 'antigravity-suite';

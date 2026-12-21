@@ -1,3 +1,4 @@
+import * as recovery from '../services/antigravityRecovery';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Children, isValidElement, type ReactNode } from 'react';
@@ -28,6 +29,7 @@ function hasDesktopSignInNotice(node: ReactNode): boolean {
 function loadLaunchDialog(invoke = async (_command: string, _args: Record<string, unknown>) => {}) {
   const noop = () => {};
   return loadHookModule(new URL('./AntigravityLaunchDialog.tsx', import.meta.url), {
+    '../services/antigravityRecovery': recovery,
     '@tauri-apps/api/core': { invoke },
     'react-dom': { createPortal: (node: ReactNode) => node },
     'react-i18next': { useTranslation: () => ({ t: (key: string) => key }) },
@@ -36,10 +38,12 @@ function loadLaunchDialog(invoke = async (_command: string, _args: Record<string
     '../hooks/useDurableUiSetting': { useDurableUiSetting: () => undefined },
     '../hooks/useLaunchTerminalOptions': { useLaunchTerminalOptions: () => ({ terminalOptions: [] }) },
     '../utils/durableUiSettings': { previewDurableUiSetting: noop },
+    './antigravity/AntigravityCliInstallGuide': { AntigravityCliUpgradeAction: 'upgrade-action' },
     './AntigravityClientIcon': { AntigravityClientIcon: () => null },
     './ClientInitializationStatus': { ClientInitializationStatus: () => null },
     './CliLaunchFields': { CliLaunchFields: 'cli-fields' },
-    './ModalErrorMessage': { ModalErrorMessage: () => null, useModalErrorState: () => ({ clear: noop }) },
+    './antigravity/AntigravityErrorDialog': { AntigravityErrorDialog: () => null },
+    './ModalErrorMessage': { useModalErrorState: () => ({ clear: noop, report: noop }) },
     './PlatformLaunchPathField': { PlatformLaunchPathField: 'path-field' },
     '../utils/platformMeta': { renderPlatformIcon: () => null },
   }, { document: { body: {} } });
@@ -102,6 +106,8 @@ test('desktop sign-in guidance requires a known missing permission and the deskt
   assert.equal(hasDesktopSignInNotice(render('openid\tHTTPS://WWW.GOOGLEAPIS.COM/AUTH/AICODE')), false);
 
   assert.equal(hasDesktopSignInNotice(render('https://www.googleapis.com/auth/aicode.extra')), true);
+  assert.equal(hasDesktopSignInNotice(render('https://www.googleapis.com/auth/flexible-api')), false);
+  assert.equal(hasDesktopSignInNotice(render('https://www.googleapis.com/auth/flexible-api.extra')), true);
   const desktop = render('openid');
   assert.equal(hasDesktopSignInNotice(desktop), true);
   const launch = findControls(desktop, 'button').find(({ children }) =>
@@ -264,4 +270,70 @@ test('shared CLI remains the default and an unbound instance cannot silently fal
   actionButton(fixture.flush(), 'instances.launchDialog.runInTerminal')?.onClick?.();
   await settlePromises();
   assert.deepEqual(calls, ['shared', 'close']);
+});
+
+test('upgrading agy retries only the requested switch without launching the desktop', async (t) => {
+  const fixture = loadLaunchDialog();
+  t.after(fixture.unmount);
+  const calls: string[] = [];
+  fixture.render(() => fixture.exports.AntigravityLaunchDialog({
+    initialClient: 'antigravity',
+    accountId: 'a',
+    onLaunch: async () => assert.fail('unexpected launch'),
+    onSwitchOnly: async (client: string) => {
+      calls.push(client);
+      if (calls.length === 1) throw new Error('Token: ANTIGRAVITY_UNIFIED_CLI_OUTDATED');
+    },
+    onClose: () => calls.push('close'),
+  }));
+  findControls(fixture.flush(), 'button').find(({ children }) =>
+    Children.toArray(children).includes('antigravityLaunch.switchOnly'))!.onClick!();
+  await settlePromises();
+  const [action] = findControls<{ children?: ReactNode; onReady: () => void }>(fixture.flush(), 'upgrade-action');
+  assert.ok(action);
+  action.onReady();
+  await settlePromises();
+  assert.deepEqual(calls, ['antigravity', 'antigravity', 'close']);
+});
+
+test('outdated desktop offers the official download and keeps the switch dialog open', async (t) => {
+  const fixture = loadLaunchDialog();
+  t.after(fixture.unmount);
+  fixture.render(() => fixture.exports.AntigravityLaunchDialog({
+    initialClient: 'antigravity',
+    accountId: 'a',
+    onLaunch: async () => assert.fail('unexpected launch'),
+    onSwitchOnly: async () => { throw new Error('ANTIGRAVITY_DESKTOP_OUTDATED'); },
+    onClose: () => assert.fail('unexpected close'),
+  }));
+  findControls(fixture.flush(), 'button').find(({ children }) =>
+    Children.toArray(children).includes('antigravityLaunch.switchOnly'))!.onClick!();
+  await settlePromises();
+  assert.ok(findControls(fixture.flush(), 'button').some(({ children }) =>
+    Children.toArray(children).includes('settings.about.download')));
+});
+
+test('resume only the operation for the selected desktop instance after authorization', async (t) => {
+  const fixture = loadLaunchDialog();
+  t.after(fixture.unmount);
+  const calls: string[] = [];
+  const render = () => fixture.render(() => fixture.exports.AntigravityLaunchDialog({
+    initialClient: 'antigravity_ide',
+    accountId: 'cli',
+    resolveAccountId: (client: string) => client === 'antigravity_ide' ? 'ide' : 'cli',
+    onClose: () => calls.push('closed'),
+    onLaunch: async (client: string) => {
+      calls.push(client);
+      if (calls.length === 1) throw Error('ANTIGRAVITY_UNIFIED_LOGIN_REQUIRED');
+    },
+  }));
+  findControls(render(), 'button').find(({ children }) =>
+    Children.toArray(children).includes('instances.actions.start'))!.onClick!();
+  await settlePromises();
+  const request = recovery.useAntigravityRecovery.getState()[0];
+  assert.equal(request.accountId, 'ide');
+  assert.deepEqual(calls, ['antigravity_ide']);
+  request.finish(true);
+  await settlePromises();
+  assert.deepEqual(calls, ['antigravity_ide', 'antigravity_ide', 'closed']);
 });

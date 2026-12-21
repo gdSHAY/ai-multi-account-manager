@@ -267,6 +267,8 @@ pub(crate) enum PlatformId {
     TraeSoloCn,
     Workbuddy,
     MinimaxCode,
+    #[cfg(target_os = "windows")]
+    Muse,
 }
 
 impl PlatformId {
@@ -296,6 +298,8 @@ impl PlatformId {
             Self::TraeSoloCn,
             Self::Workbuddy,
             Self::MinimaxCode,
+            #[cfg(target_os = "windows")]
+            Self::Muse,
         ]
         .into_iter()
     }
@@ -328,6 +332,8 @@ impl PlatformId {
             crate::modules::tray_layout::PLATFORM_TRAE_SOLO_CN => Some(Self::TraeSoloCn),
             crate::modules::tray_layout::PLATFORM_WORKBUDDY => Some(Self::Workbuddy),
             crate::modules::tray_layout::PLATFORM_MINIMAX_CODE => Some(Self::MinimaxCode),
+            #[cfg(target_os = "windows")]
+            crate::modules::tray_layout::PLATFORM_MUSE => Some(Self::Muse),
             _ => None,
         }
     }
@@ -358,6 +364,8 @@ impl PlatformId {
             Self::TraeSoloCn => crate::modules::tray_layout::PLATFORM_TRAE_SOLO_CN,
             Self::Workbuddy => crate::modules::tray_layout::PLATFORM_WORKBUDDY,
             Self::MinimaxCode => crate::modules::tray_layout::PLATFORM_MINIMAX_CODE,
+            #[cfg(target_os = "windows")]
+            Self::Muse => crate::modules::tray_layout::PLATFORM_MUSE,
         }
     }
 
@@ -387,6 +395,8 @@ impl PlatformId {
             Self::TraeSoloCn => super::trae_account::TraePlatformKind::TraeSoloCn.display_name(),
             Self::Workbuddy => "WorkBuddy",
             Self::MinimaxCode => "MiniMax Code",
+            #[cfg(target_os = "windows")]
+            Self::Muse => "Muse",
         }
     }
 
@@ -416,6 +426,8 @@ impl PlatformId {
             Self::TraeSoloCn => "trae-solo-cn",
             Self::Workbuddy => "workbuddy",
             Self::MinimaxCode => "minimaxcode",
+            #[cfg(target_os = "windows")]
+            Self::Muse => "muse",
         }
     }
 }
@@ -1038,6 +1050,8 @@ fn get_account_display_info(platform: PlatformId, lang: &str) -> AccountDisplayI
         }
         PlatformId::Workbuddy => build_workbuddy_display_info(lang),
         PlatformId::MinimaxCode => build_minimax_code_display_info(lang),
+        #[cfg(target_os = "windows")]
+        PlatformId::Muse => build_muse_display_info(lang),
     }
 }
 
@@ -1117,6 +1131,9 @@ fn normalize_antigravity_model_for_match(value: &str) -> String {
     }
     if normalized.starts_with("gemini-4-hydrogen") {
         return "gemini-4-hydrogen".into();
+    }
+    if normalized.starts_with("gemini-4-helium") || normalized.starts_with("gemini-helium") {
+        return "gemini-4-helium".into();
     }
     if normalized.starts_with("claude-sonnet-5-5") {
         return "claude-sonnet-5-5".into();
@@ -1867,6 +1884,25 @@ fn build_workbuddy_usage_status_line(
 fn build_minimax_code_display_info(lang: &str) -> AccountDisplayInfo {
     let accounts = crate::modules::minimax_code_account::list_accounts();
     build_minimax_code_family_display_info(lang, resolve_minimax_code_current_account(&accounts))
+}
+
+#[cfg(target_os = "windows")]
+fn build_muse_display_info(lang: &str) -> AccountDisplayInfo {
+    let Some((active_name, count)) = crate::modules::muse_account::read_tray_snapshot() else {
+        return AccountDisplayInfo {
+            account: format!("📧 {}", get_text("not_logged_in", lang)),
+            quota_lines: vec!["—".to_string()],
+        };
+    };
+    let running_label = if crate::modules::muse_host::is_muse_running() {
+        if lang.to_ascii_lowercase().starts_with("zh") { "运行中" } else { "Running" }
+    } else {
+        if lang.to_ascii_lowercase().starts_with("zh") { "未运行" } else { "Stopped" }
+    };
+    AccountDisplayInfo {
+        account: format!("👤 {}", active_name),
+        quota_lines: vec![format!("{} · {}", running_label, count)],
+    }
 }
 
 #[cfg(not(target_os = "macos"))]

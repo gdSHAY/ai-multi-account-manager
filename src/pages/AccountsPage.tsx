@@ -1,3 +1,4 @@
+import { AntigravityRecoveryCancelled, withAntigravityRecovery } from '../services/antigravityRecovery'
 import { guideAdded, guideUsed } from '../components/account-guide/model';
 import { AccountCard, useModernAccounts } from '../components/platform/AccountAppearance';
 import { browserErrorKey } from '../services/authorizationBrowserService';
@@ -44,7 +45,7 @@ import { setAntigravityRuntimeTarget, type AntigravityLaunchClient, type Antigra
 import { useAccountStore } from '../stores/useAccountStore'
 import * as accountService from '../services/accountService'
 import { refreshAccountBatch } from '../utils/accountRefreshBatch'
-import { AntigravityPostSwitchLaunchError } from '../utils/antigravitySwitchError'
+import { AntigravityPostSwitchLaunchError, formatAntigravitySwitchError } from '../utils/antigravitySwitchError'
 import { Account } from '../types/account'
 import { Page } from '../types/navigation'
 import {
@@ -82,6 +83,7 @@ import {
   getAntigravityQuotaDisplayItems,
   formatAntigravityAvailableCredits,
   isAccountNeedsReauth,
+  antigravityAuthAction,
 } from '../presentation/platformAccountPresentation'
 import {
   ANTIGRAVITY_RESET_SORT_PREFIX,
@@ -91,6 +93,8 @@ import {
   normalizeAntigravitySortDirection,
 } from '../utils/antigravityAccountSort'
 import { scheduleNextAntigravityQuotaReset } from '../utils/antigravityQuotaReset'
+import { useStaticCountdownNow } from '../hooks/useStaticCountdownNow'
+import { collectAntigravityResetTargetMs } from '../utils/staticCountdownClock'
 import {
   mergeIdListsPreferExisting,
   subscribeUserMemory,
@@ -175,6 +179,7 @@ import {
   hasAntigravityAccountNoteDetails,
   hasAntigravityAccountNoteFormDetails,
   isPendingAntigravityAccount,
+  oauthNoteChanges,
   ANTIGRAVITY_CUSTOM_SORT_ACTIVE_KEY,
   readAntigravityCustomSortOrder,
   writeAntigravityCustomSortActive,
@@ -219,6 +224,8 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
   const proxyAccountIds = accounts.map((account) => account.id).sort().join(',')
   useEffect(() => { void useAntigravityProxyStore.getState().reload() }, [proxyAccountIds])
   const [quotaResetTick, setQuotaResetTick] = useState(0)
+  const countdownTargets = useMemo(() => collectAntigravityResetTargetMs(accounts), [accounts])
+  const countdownNowMs = useStaticCountdownNow(countdownTargets)
   useEffect(
     () => scheduleNextAntigravityQuotaReset(accounts, () => setQuotaResetTick((tick) => tick + 1)),
     [accounts, quotaResetTick],
@@ -238,6 +245,9 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
     if (reason === 'tos_violation') {
       return { label: t('wakeup.errorUi.tosViolationTitle', 'TOS'), className: 'is-tos-violation' }
     }
+    if (antigravityAuthAction(account, verificationStatusMap) === 'login') {
+      return { label: t('common.shared.oauth.reauthorizationRequired'), className: 'is-warning' }
+    }
     if (reason === 'verification_required' || isAccountNeedsReauth(account, verificationStatusMap)) {
       return { label: t('accounts.status.needsReauth', '需网页验证'), className: 'is-warning' }
     }
@@ -245,6 +255,9 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
   }, [verificationStatusMap, t])
 
   const resolveValidationUrl = useCallback((account: Account) => {
+    const cliError = account.agy_quota_check?.error
+    if (cliError?.reason === 'VALIDATION_REQUIRED') return cliError.validation_url ?? null
+    if (cliError?.reason === 'TOS_VIOLATION') return null
     let rawUrl: string | null = null
     if (account.quota_error?.validation_url) {
       rawUrl = account.quota_error.validation_url
@@ -461,10 +474,10 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
   >('idle')
   const [addMessage, setAddMessage] = useState('')
   const [oauthUrl, setOauthUrl] = useState('')
+  const [oauthPrepareError, setOauthPrepareError] = useState<string | null>(null)
   const [oauthUrlCopied, setOauthUrlCopied] = useState(false)
   const [oauthCallbackInput, setOauthCallbackInput] = useState('')
   const [oauthCallbackSubmitting, setOauthCallbackSubmitting] = useState(false)
-  const [oauthCallbackError, setOauthCallbackError] = useState<string | null>(null)
   const [tokenInput, setTokenInput] = useState('')
   const [deleteConfirm, setDeleteConfirm] = useState<{
     ids: string[]
@@ -536,6 +549,8 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
     : editingAccountNoteAccount?.email ?? ''
 
   const openPendingOAuthAccount = useCallback((account: Account) => {
+    setAddTargetGroupId(null)
+    setOauthPrepareError(null)
     setPendingOAuthAccount(account)
     setOauthAccountNoteMode(false)
     setEditingAccountNoteId(null)
@@ -667,6 +682,7 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
   const addTabRef = useRef(addTab)
   const oauthUrlRef = useRef(oauthUrl)
   const oauthAttemptRef = useRef<symbol | null>(null)
+  const oauthTargetRef = useRef(pendingOAuthAccount)
   const oauthAccountNoteFormRef = useRef(oauthAccountNoteForm)
   const addTargetGroupIdRef = useRef<string | null>(null)
   const colorPickerRef = useRef<HTMLDivElement>(null)
@@ -675,9 +691,10 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
     showAddModalRef.current = showAddModal
     addTabRef.current = addTab
     oauthUrlRef.current = oauthUrl
+    oauthTargetRef.current = pendingOAuthAccount
     oauthAccountNoteFormRef.current = oauthAccountNoteForm
     addTargetGroupIdRef.current = addTargetGroupId
-  }, [showAddModal, addTab, oauthUrl, oauthAccountNoteForm, addTargetGroupId])
+  }, [showAddModal, addTab, oauthUrl, pendingOAuthAccount, oauthAccountNoteForm, addTargetGroupId])
 
   useEffect(() => {
     const handleFeatureUnlockChanged = (event: Event) => {
@@ -710,7 +727,7 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
   }, [antigravitySeamlessSwitchUnlocked, showSwitchHistoryModal, switchHistoryClearConfirmOpen])
 
   const getQuotaDisplayItems = (account: Account) =>
-    getAntigravityQuotaDisplayItems(account, displayGroups)
+    getAntigravityQuotaDisplayItems(account, displayGroups, { nowMs: countdownNowMs })
 
   const compactQuotas = useMemo(
     () => buildAntigravityCompactQuotas(viewMode === 'compact' ? accounts : [], displayGroups),
@@ -1342,7 +1359,6 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
     setOauthUrlCopied(false)
     setOauthCallbackInput('')
     setOauthCallbackSubmitting(false)
-    setOauthCallbackError(null)
   }, [])
 
   const runOAuthAdd = useCallback(async (authorize: () => Promise<Account>) => {
@@ -1350,15 +1366,16 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
     const attempt = Symbol()
     oauthAttemptRef.current = attempt
     const targetGroupId = addTargetGroupIdRef.current
-    setOauthCallbackSubmitting(false)
-    setOauthCallbackError(null)
+    // A copied link has no waiting browser command. Keep the code locked while saving.
     setAddStatus('loading')
-    setAddMessage(t('accounts.oauth.authorizing'))
+    setAddMessage('')
 
     try {
       const account = await authorize()
       if (oauthAttemptRef.current === attempt) {
         guideAdded('antigravity', account)
+        setOauthCallbackInput('')
+        setOauthCallbackSubmitting(false)
         setAddStatus('success')
         setAddMessage(t('messages.actionSuccess', { action: t('modals.addAccount.title') }))
         setTimeout(() => {
@@ -1390,9 +1407,9 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
       setOauthCallbackInput('')
       setOauthCallbackSubmitting(false)
       setAddStatus('error')
-      setAddMessage(t('accounts.oauth.failed', {
-        error: reason.startsWith('AUTHORIZATION_BROWSER_') ? t(browserErrorKey(reason)) : rawError,
-      }))
+      setAddMessage(reason.startsWith('AUTHORIZATION_BROWSER_')
+        ? t(browserErrorKey(reason))
+        : formatAntigravitySwitchError(t, reason))
     }
   }, [antigravityRuntimeTarget, assignAccountsToAddTargetGroup, fetchAccounts, fetchCurrentAccount, resetAddModalState, t])
 
@@ -1424,13 +1441,23 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
   const completeReceivedOAuth = useCallback(() => {
     if (!showAddModalRef.current || addTabRef.current !== 'oauth' || !oauthUrlRef.current) return
     void runOAuthAddRef.current(() => accountService.completeOAuthLogin(
-      buildAntigravityAccountNoteUpdate(oauthAccountNoteFormRef.current),
+      oauthNoteChanges(oauthAccountNoteFormRef.current, oauthTargetRef.current),
+      oauthTargetRef.current?.email,
     ))
   }, [])
 
+  const wasOAuthOpenRef = useRef(false)
+
   useEffect(() => {
     const stopUrl = subscribeTauriEvent<string>('oauth-url-generated', (event) => {
-      setOauthUrl(String(event.payload || ''))
+      if (!showAddModalRef.current || addTabRef.current !== 'oauth') return
+      const nextUrl = String(event.payload || '')
+      if (!nextUrl) return
+      const isUnifiedUrl =
+        nextUrl.includes('antigravity.google%2Foauth-callback') ||
+        nextUrl.includes('antigravity.google/oauth-callback')
+      if (!isUnifiedUrl) return
+      setOauthUrl(nextUrl)
     })
     const stopCallback = subscribeTauriEvent('oauth-callback-received', completeReceivedOAuth)
 
@@ -1441,26 +1468,38 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
   }, [completeReceivedOAuth])
 
   useEffect(() => {
-    if (!showAddModal || addTab !== 'oauth' || oauthUrl) return
+    if (!showAddModal || addTab !== 'oauth' || oauthUrl || oauthPrepareError) return
+    let disposed = false
     accountService
       .prepareOAuthUrl()
       .then((url) => {
+        if (disposed) return
         if (typeof url === 'string' && url.length > 0) {
           setOauthUrl(url)
-          setOauthCallbackError(null)
+          setOauthPrepareError(null)
         }
       })
       .catch((e) => {
-        console.error('准备 OAuth 链接失败:', e)
+        if (disposed) return
+        const code = String(e).replace(/^Error:\s*/, '').trim()
+        setOauthPrepareError(code)
       })
-  }, [showAddModal, addTab, oauthUrl])
+    return () => { disposed = true }
+  }, [showAddModal, addTab, oauthUrl, oauthPrepareError])
 
   useEffect(() => {
-    if (showAddModal && addTab === 'oauth') return
-    if (!oauthUrl) return
+    const isOAuthOpen = showAddModal && addTab === 'oauth'
+    if (isOAuthOpen) {
+      wasOAuthOpenRef.current = true
+      return
+    }
+    if (!wasOAuthOpenRef.current && !oauthUrl) return
+    wasOAuthOpenRef.current = false
     accountService.cancelOAuthLogin().catch(() => { })
-    setOauthUrl('')
-    setOauthUrlCopied(false)
+    if (oauthUrl) {
+      setOauthUrl('')
+      setOauthUrlCopied(false)
+    }
   }, [showAddModal, addTab, oauthUrl])
 
   useEffect(() => {
@@ -1470,13 +1509,15 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
     }
   }, [])
 
-  const handleRefresh = async (accountId: string, target = antigravityRuntimeTarget) => {
+  const handleRefresh = async (accountId: string, target = antigravityRuntimeTarget, interactive = true) => {
     setRefreshing((prev) => new Set(prev).add(accountId))
     try {
-      await refreshQuota(accountId, target)
+      if (interactive) await withAntigravityRecovery(accountId, () => refreshQuota(accountId, target))
+      else await refreshQuota(accountId, target)
       setRefreshResult((prev) => ({ ...prev, [accountId]: 'success' }))
       setTimeout(() => setRefreshResult((prev) => { const next = { ...prev }; delete next[accountId]; return next }), 2000)
     } catch (e) {
+      if (e instanceof AntigravityRecoveryCancelled) return
       console.error(e)
       setRefreshResult((prev) => ({ ...prev, [accountId]: 'error' }))
       setTimeout(() => setRefreshResult((prev) => { const next = { ...prev }; delete next[accountId]; return next }), 2000)
@@ -1498,10 +1539,11 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
           groupAccounts, (account) => refreshQuota(account.id, antigravityRuntimeTarget),
         )
         if (result.failed) {
+          const error = result.firstError && formatAntigravitySwitchError(t, result.firstError)
           setMessage({
             text: result.succeeded
-              ? [t('common.codexUsage.refreshPartial'), result.firstError].filter(Boolean).join(' ')
-              : t('common.shared.refreshFailed', { error: result.firstError }),
+              ? [t('common.codexUsage.refreshPartial'), error].filter(Boolean).join(' ')
+              : t('common.shared.refreshFailed', { error }),
             tone: 'error',
           })
         }
@@ -1525,22 +1567,24 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
     const selectedAccounts = accounts.filter((account) => selectedIdSet.has(account.id))
     try {
       await invoke('wakeup_ensure_runtime_ready')
-      const models = await invoke<Array<{ id: string }>>('fetch_available_models')
+      const fetchModels = () => invoke<Array<{ id: string }>>('fetch_available_models')
+      const models = await withAntigravityRecovery(selectedAccounts.length === 1 ? selectedAccounts[0].id : undefined, fetchModels)
       const model = models.find((item) => item.id)?.id
       if (!model) {
         throw new Error(t('wakeup.notice.testMissingModel'))
       }
       const results = await Promise.allSettled(
         selectedAccounts.map((account) =>
-          invoke('trigger_wakeup', {
+          withAntigravityRecovery(account.id, () => invoke('trigger_wakeup', {
             accountId: account.id,
             model,
             prompt: undefined,
             maxOutputTokens: 0,
             cancelScopeId: undefined,
-          }),
+          })),
         ),
       )
+      if (results.every(result => result.status === 'rejected' && result.reason instanceof AntigravityRecoveryCancelled)) return
       const failed = results.filter((result) => result.status === 'rejected').length
       const success = results.length - failed
       setMessage({
@@ -1554,6 +1598,7 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
         tone: failed > 0 ? 'error' : undefined,
       })
     } catch (error) {
+      if (error instanceof AntigravityRecoveryCancelled) return
       setMessage({
         text: t('messages.actionFailed', {
           action: t('wakeup.runTest'),
@@ -1646,6 +1691,7 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
     setAddTargetGroupId(null)
     resetAddModalState()
     setOauthUrl('')
+    setOauthPrepareError(null)
     setPendingOAuthAccount(null)
     setPendingOAuthEmailInput('')
     setPendingOAuthEmailError(null)
@@ -1670,11 +1716,7 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
   });
 
   const handleOAuthStart = (browserId: string | null) => runOAuthAdd(() => accountService.startOAuthLogin(
-    buildAntigravityAccountNoteUpdate(oauthAccountNoteForm), browserId,
-  ))
-
-  const handleOAuthComplete = () => runOAuthAdd(() => accountService.completeOAuthLogin(
-    buildAntigravityAccountNoteUpdate(oauthAccountNoteForm),
+    oauthNoteChanges(oauthAccountNoteForm, pendingOAuthAccount), browserId, pendingOAuthAccount?.email,
   ))
 
   const handleSavePendingOAuthAccount = async () => {
@@ -1728,8 +1770,8 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
   const handleSwitch = (accountId: string) => {
     setMessage(null)
     const targetAccount = accounts.find((account) => account.id === accountId)
-    if (isPendingAntigravityAccount(targetAccount)) {
-      if (targetAccount) openPendingOAuthAccount(targetAccount)
+    if (targetAccount && isPendingAntigravityAccount(targetAccount)) {
+      openPendingOAuthAccount(targetAccount)
       return
     }
     setLaunchAccountId(accountId)
@@ -1749,7 +1791,9 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
       }
       const { account, sshResults, sshError, launchError } = await switchAccountFromDialog(launchAccountId, client, launch)
       setAntigravityRuntimeTarget(client)
-      const localResult = t('messages.switched', { email: maskAccountText(account.email) })
+      const localResult = t(client === 'antigravity' ? 'antigravityLaunch.desktopAccountSelected' : 'messages.switched', {
+        email: maskAccountText(account.email),
+      })
       const count = sshResults.filter(({ outcome }) => outcome === 'verified').length
       const incomplete = sshResults.filter(({ outcome }) => outcome !== 'verified')
       const messages = [localResult]
@@ -1901,7 +1945,9 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
     try {
       const imported = await accountService.importFromOldTools()
       await fetchAccounts()
-      await Promise.allSettled(imported.map((acc) => refreshQuota(acc.id, antigravityRuntimeTarget)))
+      await Promise.allSettled(imported
+        .filter((account) => !isPendingAntigravityAccount(account))
+        .map((acc) => refreshQuota(acc.id, antigravityRuntimeTarget)))
       await fetchAccounts()
       await assignAccountsToAddTargetGroup(imported)
       if (imported.length === 0) {
@@ -1918,7 +1964,7 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
       }
     } catch (e) {
       setAddStatus('error')
-      setAddMessage(t('messages.importFailed', { error: String(e) }))
+      setAddMessage(formatAntigravitySwitchError(t, e))
     }
     setImporting(false)
   }
@@ -1931,7 +1977,7 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
       const imported = await accountService.importFromLocal(target)
       await fetchAccounts({ background: true, fresh: true })
       // Quota failures belong to the imported account's refresh status.
-      void handleRefresh(imported.id, target)
+      void handleRefresh(imported.id, target, false)
       const success = t('messages.importLocalSuccess', { email: maskAccountText(imported.email) })
       try {
         await assignAccountsToAddTargetGroup([imported])
@@ -1949,7 +1995,7 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
       }, 1200)
     } catch (e) {
       setAddStatus('error')
-      setAddMessage(t('messages.importFailed', { error: String(e) }))
+      setAddMessage(formatAntigravitySwitchError(t, e))
     } finally {
       setImporting(false)
     }
@@ -1979,7 +2025,7 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
     }
     if (failed.length) {
       const failList = failed.slice(0, 3).map(({ email, error }) =>
-        [email.startsWith('#') ? email : maskAccountText(email), error].join(' '),
+        [email.startsWith('#') ? email : maskAccountText(email), formatAntigravitySwitchError(t, error)].join(' '),
       ).join('\n')
       messages.push(t('messages.importPartialFailed', { failCount: failed.length, failList }))
     }
@@ -2022,7 +2068,7 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
       await finishAccountImport(await accountService.importFromFiles(paths), true)
     } catch (e) {
       setAddStatus('error')
-      setAddMessage(t('messages.importFailed', { error: String(e) }))
+      setAddMessage(formatAntigravitySwitchError(t, e))
     } finally {
       if (unlistenProgress) {
         unlistenProgress()
@@ -2077,7 +2123,7 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
       }
     } catch (e) {
       setAddStatus('error')
-      setAddMessage(t('messages.importFailed', { error: String(e) }))
+      setAddMessage(formatAntigravitySwitchError(t, e))
     } finally {
       if (unlistenProgress) {
         unlistenProgress()
@@ -2125,7 +2171,7 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
       await finishAccountImport({ imported, failed }, !delimited)
     } catch (error) {
       setAddStatus('error')
-      setAddMessage(t('messages.importFailed', { error: String(error) }))
+      setAddMessage(formatAntigravitySwitchError(t, error))
     } finally {
       setImporting(false)
     }
@@ -2138,17 +2184,17 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
       setOauthUrlCopied(true)
       window.setTimeout(() => setOauthUrlCopied(false), 1200)
     } catch (e) {
-      console.error('复制失败:', e)
+      setAddStatus('error')
+      setAddMessage(t('common.shared.oauth.copyAuthFailed'))
     }
   }
 
   const handleSubmitOauthCallbackUrl = async () => {
     const callbackUrl = oauthCallbackInput.trim()
-    if (!callbackUrl) return
+    if (!oauthUrl || !callbackUrl || oauthCallbackSubmitting || addStatus === 'success') return
 
     const waiting = oauthAttemptRef.current
     setOauthCallbackSubmitting(true)
-    setOauthCallbackError(null)
     try {
       await accountService.submitOAuthCallbackUrl(callbackUrl)
       // The command also confirms receipt. runOAuthAdd deduplicates the event
@@ -2156,8 +2202,13 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
       if (!waiting && oauthUrlRef.current === oauthUrl) completeReceivedOAuth()
     } catch (e) {
       if (oauthUrlRef.current !== oauthUrl) return
-      setOauthCallbackError(String(e).replace(/^Error:\s*/, ''))
+      setAddStatus('error')
+      setAddMessage(formatAntigravitySwitchError(t, e))
+      setOauthUrlCopied(false)
+      setOauthCallbackInput('')
       setOauthCallbackSubmitting(false)
+      oauthUrlRef.current = ''
+      setOauthUrl('')
     }
   }
 
@@ -2567,12 +2618,84 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
   const renderCustomQuotaSection = (account: Account, isList: boolean = false) => (
     <AntigravityQuotaSection
       items={getQuotaDisplayItems(account)}
-      modelItems={isList ? getAntigravityModelQuotaDisplayItems(account) : undefined}
+      modelItems={isList ? getAntigravityModelQuotaDisplayItems(account, countdownNowMs) : undefined}
       isList={isList}
-      isNeedsReauth={isAccountNeedsReauth(account, verificationStatusMap)}
+      isNeedsReauth={antigravityAuthAction(account, verificationStatusMap) === 'verify'}
+      nowMs={countdownNowMs}
       t={t}
     />
   );
+
+  const renderAuthorizationActions = (account: Account) => {
+    const action = antigravityAuthAction(account, verificationStatusMap)
+    if (isPendingAntigravityAccount(account) || action === 'login') {
+      return <button type="button" className="btn btn-sm btn-outline" onClick={() => openPendingOAuthAccount(account)}>
+        {t(account.pending_oauth ? 'accounts.oauth.authorizeNow' : 'common.reauthorize')}
+      </button>
+    }
+    if (action !== 'verify') return null
+    const validationUrl = resolveValidationUrl(account)
+    const isCopied = copiedValidationUrlAccountId === account.id
+    return (
+      <div style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+        <button
+          type="button"
+          className="btn btn-sm btn-outline validation-warning-btn"
+          style={{
+            color: 'var(--warning)',
+            borderColor: 'var(--warning)',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 4,
+          }}
+          onClick={async () => {
+            if (validationUrl) {
+              try {
+                await openUrl(validationUrl)
+              } catch {
+                window.open(validationUrl, '_blank', 'noopener,noreferrer')
+              }
+            } else {
+              setShowVerificationErrorModal(account.id)
+            }
+          }}
+          title={validationUrl || t('modals.errors.viewVerificationDetail')}
+        >
+          <ExternalLink size={12} />
+          <span>{t('accounts.actions.openValidationUrl', '网页验证')}</span>
+        </button>
+        {validationUrl && (
+          <button
+            type="button"
+            className="btn btn-sm btn-outline copy-validation-btn"
+            style={{
+              color: isCopied ? 'var(--success)' : 'var(--warning)',
+              borderColor: isCopied ? 'var(--success)' : 'var(--warning)',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 4,
+            }}
+            onClick={() => handleCopyValidationUrl(account.id, validationUrl)}
+            title={t('accounts.actions.copyValidationUrlTooltip', '复制网页验证地址')}
+          >
+            {isCopied ? <Check size={12} /> : <Copy size={12} />}
+            <span>
+              {isCopied
+                ? t('common.copied', '已复制')
+                : t('accounts.actions.copyValidationUrl', '复制验证链接')}
+            </span>
+          </button>
+        )}
+      </div>
+    )
+  }
+
+  const showAccountError = (account: Account, hasVerificationIssue: boolean) => {
+    const action = antigravityAuthAction(account, verificationStatusMap)
+    if (action === 'login') openPendingOAuthAccount(account)
+    else if (hasVerificationIssue || action === 'verify') setShowVerificationErrorModal(account.id)
+    else setShowErrorModal(account.id)
+  }
 
   const renderQuotaRefreshError = (account: Account, hasQuotaError: boolean, isForbidden: boolean) => {
     if (isForbidden || !hasQuotaError || isAccountNeedsReauth(account, verificationStatusMap)) return null
@@ -2706,67 +2829,7 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
           <div className="account-sub-line antigravity-account-meta-inline">
             {modernAccounts && lastUsed}
             {renderAccountMetaActions(account)}
-            {isPendingAntigravityAccount(account) && (
-              <button type="button" className="btn btn-sm btn-outline" onClick={() => openPendingOAuthAccount(account)}>
-                {t('codex.pendingAuth.authorizeAction', '授权添加')}
-              </button>
-            )}
-            {!isPendingAntigravityAccount(account) && isAccountNeedsReauth(account, verificationStatusMap) && (() => {
-              const validationUrl = resolveValidationUrl(account)
-              const isCopied = copiedValidationUrlAccountId === account.id
-              return (
-                <div style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-outline validation-warning-btn"
-                    style={{
-                      color: 'var(--color-warning, #f59e0b)',
-                      borderColor: 'var(--color-warning, #f59e0b)',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 4,
-                    }}
-                    onClick={async () => {
-                      if (validationUrl) {
-                        try {
-                          await openUrl(validationUrl)
-                        } catch {
-                          window.open(validationUrl, '_blank', 'noopener,noreferrer')
-                        }
-                      } else {
-                        setShowVerificationErrorModal(account.id)
-                      }
-                    }}
-                    title={validationUrl || t('modals.errors.viewVerificationDetail')}
-                  >
-                    <ExternalLink size={12} />
-                    <span>{t('accounts.actions.openValidationUrl', '网页验证')}</span>
-                  </button>
-                  {validationUrl && (
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-outline copy-validation-btn"
-                      style={{
-                        color: isCopied ? 'var(--color-success, #10b981)' : 'var(--color-warning, #f59e0b)',
-                        borderColor: isCopied ? 'var(--color-success, #10b981)' : 'var(--color-warning, #f59e0b)',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 4,
-                      }}
-                      onClick={() => handleCopyValidationUrl(account.id, validationUrl)}
-                      title={t('accounts.actions.copyValidationUrlTooltip', '复制网页验证地址')}
-                    >
-                      {isCopied ? <Check size={12} /> : <Copy size={12} />}
-                      <span>
-                        {isCopied
-                          ? t('common.copied', '已复制')
-                          : t('accounts.actions.copyValidationUrl', '复制验证链接')}
-                      </span>
-                    </button>
-                  )}
-                </div>
-              )
-            })()}
+            {renderAuthorizationActions(account)}
           </div>
 
           {account.notes && (
@@ -2808,11 +2871,7 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
               {(hasQuotaError || hasVerificationIssue || isAccountNeedsReauth(account, verificationStatusMap)) && (
                 <button
                   className="card-action-btn is-danger"
-                  onClick={() =>
-                    (hasVerificationIssue || isAccountNeedsReauth(account, verificationStatusMap))
-                      ? setShowVerificationErrorModal(account.id)
-                      : setShowErrorModal(account.id)
-                  }
+                  onClick={() => showAccountError(account, hasVerificationIssue)}
                   title={t('accounts.actions.viewError')}
                 >
                   <AlertTriangle size={14} />
@@ -3249,67 +3308,7 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
               </div>
               <div className="account-sub-line antigravity-account-meta-inline">
                 {renderAccountMetaActions(account)}
-                {isPendingAntigravityAccount(account) && (
-                  <button type="button" className="btn btn-sm btn-outline" onClick={() => openPendingOAuthAccount(account)}>
-                    {t('codex.pendingAuth.authorizeAction', '授权添加')}
-                  </button>
-                )}
-                {!isPendingAntigravityAccount(account) && isAccountNeedsReauth(account, verificationStatusMap) && (() => {
-                  const validationUrl = resolveValidationUrl(account)
-                  const isCopied = copiedValidationUrlAccountId === account.id
-                  return (
-                    <div style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-outline validation-warning-btn"
-                        style={{
-                          color: 'var(--color-warning, #f59e0b)',
-                          borderColor: 'var(--color-warning, #f59e0b)',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 4,
-                        }}
-                        onClick={async () => {
-                          if (validationUrl) {
-                            try {
-                              await openUrl(validationUrl)
-                            } catch {
-                              window.open(validationUrl, '_blank', 'noopener,noreferrer')
-                            }
-                          } else {
-                            setShowVerificationErrorModal(account.id)
-                          }
-                        }}
-                        title={validationUrl || t('modals.errors.viewVerificationDetail')}
-                      >
-                        <ExternalLink size={12} />
-                        <span>{t('accounts.actions.openValidationUrl', '网页验证')}</span>
-                      </button>
-                      {validationUrl && (
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-outline copy-validation-btn"
-                          style={{
-                            color: isCopied ? 'var(--color-success, #10b981)' : 'var(--color-warning, #f59e0b)',
-                            borderColor: isCopied ? 'var(--color-success, #10b981)' : 'var(--color-warning, #f59e0b)',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 4,
-                          }}
-                          onClick={() => handleCopyValidationUrl(account.id, validationUrl)}
-                          title={t('accounts.actions.copyValidationUrlTooltip', '复制网页验证地址')}
-                        >
-                          {isCopied ? <Check size={12} /> : <Copy size={12} />}
-                          <span>
-                            {isCopied
-                              ? t('common.copied', '已复制')
-                              : t('accounts.actions.copyValidationUrl', '复制验证链接')}
-                          </span>
-                        </button>
-                      )}
-                    </div>
-                  )
-                })()}
+                {renderAuthorizationActions(account)}
               </div>
               {(accountTags || accountNote) && (
                 <div className="antigravity-account-list-metadata">
@@ -3385,11 +3384,7 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
               {(hasQuotaError || hasVerificationIssue || isAccountNeedsReauth(account, verificationStatusMap)) && (
                 <button
                   className="action-btn is-danger"
-                  onClick={() =>
-                    (hasVerificationIssue || isAccountNeedsReauth(account, verificationStatusMap))
-                      ? setShowVerificationErrorModal(account.id)
-                      : setShowErrorModal(account.id)
-                  }
+                  onClick={() => showAccountError(account, hasVerificationIssue)}
                   title={t('accounts.actions.viewError')}
                 >
                   <AlertTriangle size={16} />
@@ -3557,7 +3552,6 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
     confirmClearSwitchHistory,
     confirmDelete,
     confirmDeleteTag,
-    copiedValidationUrlAccountId,
     copyAccountNoteValue,
     currentAccount,
     customSortAccounts,
@@ -3589,12 +3583,12 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
     formatSwitchHistoryStage,
     formatSwitchHistoryTrigger,
     getQuotaDisplayItems,
+    countdownNowMs,
     getVerificationBadge,
     groupByTag,
     handleBatchDelete,
     handleClearSwitchHistory,
     handleCopyOauthUrl,
-    handleCopyValidationUrl,
     handleCustomSortDragMove,
     handleCustomSortDragStart,
     handleExport,
@@ -3602,8 +3596,9 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
     handleImportFromFiles,
     handleImportFromLocal,
     handleImportFromTools,
-    handleOAuthComplete,
     handleOAuthStart,
+    oauthPrepareError,
+    retryOAuthPrepare: () => setOauthPrepareError(null),
     handleRefresh,
     handleRefreshAll,
     handleRemoveFromGroup,
@@ -3630,7 +3625,7 @@ export function useAccountsPageController({ onNavigate }: AccountsPageProps) {
     moveCustomSortAccount,
     oauthAccountNoteForm,
     oauthAccountNoteMode,
-    oauthCallbackError,
+    dismissAddFailure: () => { setAddStatus('idle'); setAddMessage('') },
     oauthCallbackInput,
     oauthCallbackSubmitting,
     oauthUrl,
@@ -3757,9 +3752,9 @@ export function AccountsPage(props: AccountsPageProps) {
         await accountService.syncAntigravityStandaloneAcp(launchAccount.id)
         controller.setMessage((current) => ({
           text: [
-            current?.text ?? controller.t('messages.switched', { email: controller.maskAccountText(launchAccount.email) }),
+            current?.text,
             controller.t('antigravityLaunch.standaloneAcpReconnect'),
-          ].join(' · '),
+          ].filter(Boolean).join(' · '),
           tone: current?.tone,
         }))
       } : undefined}

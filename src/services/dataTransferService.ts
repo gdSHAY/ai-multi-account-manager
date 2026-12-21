@@ -338,6 +338,7 @@ const ACCOUNT_LOADERS: Record<PlatformId, AccountLoader> = {
   workbuddy: async () => (await workbuddyService.listWorkbuddyAccounts()) as unknown as TransferAccountRecord[],
   minimaxcode: async () =>
     (await minimaxCodeService.listMinimaxCodeAccounts()) as unknown as TransferAccountRecord[],
+  muse: async () => [],
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {

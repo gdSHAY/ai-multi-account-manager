@@ -32,6 +32,8 @@ pub const PLATFORM_TRAE_CN: &str = "trae_cn";
 pub const PLATFORM_TRAE_SOLO_CN: &str = "trae_solo_cn";
 pub const PLATFORM_WORKBUDDY: &str = "workbuddy";
 pub const PLATFORM_MINIMAX_CODE: &str = "minimaxcode";
+#[cfg(target_os = "windows")]
+pub const PLATFORM_MUSE: &str = "muse";
 
 pub const SUPPORTED_PLATFORM_IDS: &[&str] = &[
     PLATFORM_CLAUDE_MANAGER,
@@ -58,6 +60,8 @@ pub const SUPPORTED_PLATFORM_IDS: &[&str] = &[
     PLATFORM_TRAE_SOLO_CN,
     PLATFORM_WORKBUDDY,
     PLATFORM_MINIMAX_CODE,
+    #[cfg(target_os = "windows")]
+    PLATFORM_MUSE,
 ];
 
 const LEGACY_CORE_TRAY_PLATFORM_IDS: [&str; 4] = [
@@ -88,6 +92,8 @@ const MIGRATED_TRAY_PLATFORM_IDS: &[&str] = &[
     PLATFORM_TRAE_SOLO_CN,
     PLATFORM_WORKBUDDY,
     PLATFORM_MINIMAX_CODE,
+    #[cfg(target_os = "windows")]
+    PLATFORM_MUSE,
 ];
 
 pub const SORT_MODE_AUTO: &str = "auto";
@@ -190,6 +196,8 @@ fn normalize_platform_id(id: &str) -> Option<&'static str> {
         PLATFORM_TRAE_SOLO_CN | "trae-solo-cn" => Some(PLATFORM_TRAE_SOLO_CN),
         PLATFORM_WORKBUDDY => Some(PLATFORM_WORKBUDDY),
         PLATFORM_MINIMAX_CODE => Some(PLATFORM_MINIMAX_CODE),
+        #[cfg(target_os = "windows")]
+        PLATFORM_MUSE => Some(PLATFORM_MUSE),
         _ => None,
     }
 }

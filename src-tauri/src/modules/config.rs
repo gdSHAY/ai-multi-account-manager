@@ -160,9 +160,6 @@ pub struct UserConfig {
     /// 自动刷新间隔（分钟），-1 表示禁用
     #[serde(default = "default_auto_refresh")]
     pub auto_refresh_minutes: i32,
-    /// 仅通过 agy 查询 Antigravity 配额，不回退旧接口或补查订阅等级。
-    #[serde(default)]
-    pub antigravity_quota_agy_only: bool,
     /// Codex 自动刷新间隔（分钟），-1 表示禁用
     #[serde(default = "default_codex_auto_refresh")]
     pub codex_auto_refresh_minutes: i32,
@@ -1482,7 +1479,6 @@ impl Default for UserConfig {
             reduced_motion_enabled: default_reduced_motion_enabled(),
             ui_scale: default_ui_scale(),
             auto_refresh_minutes: default_auto_refresh(),
-            antigravity_quota_agy_only: false,
             codex_auto_refresh_minutes: default_codex_auto_refresh(),
             codex_auto_refresh_plan_types: default_codex_auto_refresh_plan_types(),
             codex_sync_wsl: default_codex_sync_wsl(),
@@ -2933,13 +2929,6 @@ pub(super) fn menu_bar_left_click_opens_main_window() -> bool {
         .is_ok_and(|state| state.user_config.menu_bar_left_click_opens_main_window)
 }
 
-pub(super) fn antigravity_quota_agy_only() -> bool {
-    get_runtime_state()
-        .read()
-        .map(|state| state.user_config.antigravity_quota_agy_only)
-        .unwrap_or(false)
-}
-
 pub(crate) fn get_codex_proxy_direct_hosts() -> Vec<String> {
     get_runtime_state()
         .read()
@@ -3020,4 +3009,41 @@ pub fn init_server_status(actual_port: u16, auth_token: String) -> Result<(), St
     save_server_status(&status)?;
 
     Ok(())
+}
+
+/// 清理服务状态（WebSocket 服务禁用或停止时调用）
+pub fn clear_server_status() -> Result<(), String> {
+    if let Ok(mut state) = get_runtime_state().write() {
+        state.actual_port = None;
+    }
+
+    let status_path = get_server_status_path()?;
+    clear_server_status_file(&status_path)
+}
+
+fn clear_server_status_file(status_path: &std::path::Path) -> Result<(), String> {
+    match fs::remove_file(status_path) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(format!("清理服务状态文件失败: {}", e)),
+    }
+}
+
+#[cfg(test)]
+mod server_status_tests {
+    use super::clear_server_status_file;
+
+    #[test]
+    fn clear_server_status_file_removes_stale_file_and_ignores_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("server.json");
+        std::fs::write(&path, r#"{"ws_port":19528}"#).unwrap();
+        assert!(path.exists());
+
+        clear_server_status_file(&path).unwrap();
+        assert!(!path.exists());
+
+        // Missing file is a no-op
+        clear_server_status_file(&path).unwrap();
+    }
 }

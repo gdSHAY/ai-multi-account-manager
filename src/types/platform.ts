@@ -27,10 +27,13 @@ export type PlatformId =
   | 'trae_solo_cn'
   | 'workbuddy'
   | 'workbuddy_ai'
-  | 'minimaxcode';
+  | 'minimaxcode'
+  | 'muse';
 
 export function isPlatformAvailable(platformId: PlatformId): boolean {
-  return platformId !== 'gemini_desktop' || isPlatformRuntimeSupported('macos-only');
+  if (platformId === 'gemini_desktop') return isPlatformRuntimeSupported('macos-only');
+  if (platformId === 'muse') return isPlatformRuntimeSupported('windows-only');
+  return true;
 }
 
 const PLATFORM_IDS: PlatformId[] = [
@@ -39,6 +42,7 @@ const PLATFORM_IDS: PlatformId[] = [
   'codex_api_service',
   'antigravity',
   'antigravity_ide',
+  'muse',
   't3code',
   'orca',
   'zed',
@@ -110,4 +114,5 @@ export const PLATFORM_PAGE_MAP: Record<PlatformId, Page> = {
   workbuddy: 'workbuddy',
   workbuddy_ai: 'workbuddy_ai',
   minimaxcode: 'minimaxcode',
+  muse: 'muse',
 };

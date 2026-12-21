@@ -12,11 +12,10 @@ use tokio::{
 
 use super::{await_with_cancel, WakeupResponse};
 use crate::modules::{
-    account, antigravity_background, antigravity_proxy, oauth, t3code_account, t3code_instance,
+    account, antigravity_background, antigravity_proxy, t3code_account, t3code_instance,
     t3code_provider_bindings::{
         antigravity_identity::{observed_identity, FORCE_PROFILE_TOKEN},
         launch_paths::managed_antigravity_runtime,
-        write_antigravity_acp_profile,
     },
 };
 
@@ -152,7 +151,7 @@ pub(super) async fn wake(
         cancel,
         tokio::task::spawn_blocking(move || {
             let account = account::load_account(&account_id)?;
-            if account.pending_oauth || account.token.refresh_token.trim().is_empty() {
+            if account.require_saved_login().is_err() {
                 return Err(AUTH_REQUIRED.into());
             }
             let temp = tempfile::Builder::new()
@@ -161,14 +160,16 @@ pub(super) async fn wake(
                 .map_err(|error| error.to_string())?;
             std::fs::create_dir(temp.path().join("workspace"))
                 .map_err(|error| error.to_string())?;
-            let (client_id, client_secret, _) =
-                oauth::oauth_client_config(account.token.oauth_client_key.as_deref())?;
-            write_antigravity_acp_profile(
-                &temp.path().join("profile"),
-                &account,
-                client_id,
-                client_secret,
-            )?;
+            std::fs::create_dir_all(temp.path().join("profile/antigravity-acp/tmp"))
+                .map_err(|error| error.to_string())?;
+            let dir = temp.path().join("profile/antigravity-acp");
+            crate::modules::antigravity_credential::write_cli_profile_token(&dir, &account)
+                .map_err(|error| error.to_string())?;
+            std::fs::write(
+                dir.join("settings.json"),
+                r#"{"auth":{"type":"oauth-personal"}}"#,
+            )
+            .map_err(|error| error.to_string())?;
             Ok::<_, String>((temp, account.email))
         }),
     )
@@ -214,9 +215,7 @@ pub(super) async fn wake(
     }
     #[cfg(windows)]
     command.env("TEMP", &tmp).env("TMP", &tmp);
-    if let Some(pairs) =
-        crate::commands::account::cli_launch::antigravity_cli_proxy_pairs(&proxy)
-    {
+    if let Some(pairs) = crate::commands::account::cli_launch::antigravity_cli_proxy_pairs(&proxy) {
         command.envs(pairs);
     }
 
@@ -261,11 +260,11 @@ pub(super) async fn wake(
             observed_identity(&verified_profile, None, Some(pid))
         })
         .await
-        .map_err(|_| AUTH_REQUIRED.to_string())?;
+        .map_err(|_| PROCESS_FAILED.to_string())?;
         if !identity.is_some_and(|identity| {
             !identity.uses_keyring && identity.email.eq_ignore_ascii_case(email.trim())
         }) {
-            return Err(AUTH_REQUIRED.into());
+            return Err(PROCESS_FAILED.into());
         }
 
         let session_id = session
@@ -335,7 +334,7 @@ fn model_selection(
             .filter(|(_, level)| {
                 matches!(
                     *level,
-                    "none" | "minimal" | "low" | "medium" | "high" | "max"
+                    "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max"
                 )
             })
             .map(|(family, _)| family);
@@ -430,9 +429,32 @@ async fn request(
             }
             _ => PROCESS_FAILED,
         };
-        return Err(error.into());
+        return Err(acp_failure(&message, error));
     }
     Err(PROCESS_FAILED.into())
+}
+
+fn acp_failure(frame: &Value, fallback: &str) -> String {
+    let Some(raw) = frame.pointer("/error/message").and_then(Value::as_str) else {
+        return fallback.into();
+    };
+    let detail = crate::modules::antigravity_cli_error::CliError::parse(raw, &[]);
+    let kind = if detail.appeal_url.is_some() {
+        "tos_violation"
+    } else if detail.validation_url.is_some() {
+        "verification_required"
+    } else if detail.message.is_empty() {
+        return fallback.into();
+    } else if fallback == AUTH_REQUIRED {
+        "auth_required"
+    } else {
+        "generic"
+    };
+    let payload = json!({
+        "kind": kind, "message": detail.message, "errorCode": frame.pointer("/error/code"),
+        "validationUrl": detail.validation_url, "appealUrl": detail.appeal_url,
+    });
+    format!("AG_WAKEUP_ERROR_JSON:{payload}")
 }
 
 #[cfg(all(test, unix))]
@@ -489,6 +511,93 @@ mod tests {
         assert_eq!(
             resolve_candidates([unsupported]).await.unwrap_err(),
             CLI_UNAVAILABLE
+        );
+    }
+}
+
+#[cfg(test)]
+mod protocol_tests {
+    use super::*;
+
+    #[test]
+    fn acp_errors_only_expose_the_official_message_and_labeled_action() {
+        let frame = json!({"error": {"code": -32000, "message":
+            "Your account is blocked due to a Terms of Service violation.\nSubmit Appeal: https://support.google.com/appeal",
+            "data": {"token": "private"}}});
+        let raw = acp_failure(&frame, AUTH_REQUIRED);
+        let detail: Value =
+            serde_json::from_str(raw.strip_prefix("AG_WAKEUP_ERROR_JSON:").unwrap()).unwrap();
+        assert_eq!(detail["kind"], "tos_violation");
+        assert_eq!(detail["appealUrl"], "https://support.google.com/appeal");
+        assert!(!raw.contains("private"));
+        assert_eq!(acp_failure(&json!({}), AUTH_REQUIRED), AUTH_REQUIRED);
+    }
+
+    #[test]
+    fn model_selection_keeps_cli_reasoning_level_without_substituting_models() {
+        let session = json!({"configOptions":[{"type":"select","id":"model","options":[
+            {"options":[{"value":"gemini-4-neon"}, {"value":"gemini-helium"}]}
+        ]}]});
+        let (method, params) = model_selection(&session, "s", "gemini-4-neon-high").unwrap();
+        assert_eq!(method, "session/set_config_option");
+        assert_eq!(params["value"], "gemini-4-neon-high");
+        let (_, helium) = model_selection(&session, "s", "gemini-helium-xhigh").unwrap();
+        assert_eq!(helium["value"], "gemini-helium-xhigh");
+        assert!(model_selection(&session, "s", "missing-model").is_err());
+    }
+
+    #[tokio::test]
+    async fn prompt_uses_only_matching_session_and_rejects_interactive_tools() {
+        let mut input = Vec::new();
+        let mut reply = String::new();
+        let stream = concat!(
+            r#"{"method":"session/update","params":{"sessionId":"other","update":{"sessionUpdate":"agent_message_chunk","content":{"text":"ignore"}}}}"#,
+            "\n",
+            r#"{"method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"agent_message_chunk","content":{"text":"ok"}}}}"#,
+            "\n",
+            r#"{"id":5,"result":{"stopReason":"end_turn"}}"#,
+            "\n",
+            r#"{"method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"tool_call"}}}"#,
+            "\n",
+        );
+        let mut output = BufReader::new(stream.as_bytes()).lines();
+        let result = request(
+            &mut input,
+            &mut output,
+            5,
+            "session/prompt",
+            json!({"sessionId":"s"}),
+            Some(("s", &mut reply)),
+        )
+        .await
+        .unwrap();
+        assert_eq!(reply, "ok");
+        assert_eq!(result["stopReason"], "end_turn");
+        let sent: Value = serde_json::from_slice(&input).unwrap();
+        assert_eq!(sent["method"], "session/prompt");
+        assert_eq!(
+            request(
+                &mut input,
+                &mut output,
+                6,
+                "session/prompt",
+                json!({}),
+                None
+            )
+            .await
+            .unwrap_err(),
+            INTERACTIVE
+        );
+    }
+
+    #[tokio::test]
+    async fn cancelled_wakeup_does_not_start_a_cli() {
+        let (_sender, cancel) = watch::channel(true);
+        assert_eq!(
+            wake("missing", "missing", "hi", Some(&cancel))
+                .await
+                .unwrap_err(),
+            super::super::wakeup_cancelled_error()
         );
     }
 }

@@ -6,16 +6,16 @@
 
 <p align="center">
   一款面向多平台 AI IDE / CLI / 桌面端的本地<strong>多账号切换、配额监控、应用多开与扩展管理</strong>工具<br />
-  基于 <a href="https://github.com/jlcodes99/cockpit-tools">Cockpit Tools v1.6.3</a> 定制修改 · <strong>iOS 26 液态毛玻璃 UI</strong> · <strong>零推广 / 零中转站</strong> · <strong>Windows 免安装便携版</strong>
+  基于 <a href="https://github.com/jlcodes99/cockpit-tools">Cockpit Tools v1.6.5</a> 定制修改 · <strong>新增 Muse 多账号切换</strong> · <strong>iOS 26 液态毛玻璃 UI</strong> · <strong>零推广 / 零中转站</strong> · <strong>Windows 免安装便携版</strong>
 </p>
 
 ---
 
 ## 界面预览
 
-| 仪表盘（iOS 26 毛玻璃 + Glisse 按钮） | 应用设置（分段毛玻璃导航） |
-| :---: | :---: |
-| ![RYB-Switch 仪表盘](docs/images/ryb-switch-dashboard.png) | ![RYB-Switch 应用设置](docs/images/ryb-switch-settings.png) |
+| 仪表盘（iOS 26 毛玻璃 + Glisse 按钮） | Muse 多账号与独立代理（Windows） | 应用设置（v1.6.5） |
+| :---: | :---: | :---: |
+| ![RYB-Switch 仪表盘](docs/images/ryb-switch-dashboard.png) | ![RYB-Switch Muse 多账号切换](docs/images/ryb-switch-muse.png) | ![RYB-Switch 应用设置](docs/images/ryb-switch-settings.png) |
 
 ---
 
@@ -27,7 +27,12 @@
 - **iOS 26 + Glisse 液态毛玻璃界面**：引入 [Glisse](https://github.com/0kzh/glisse) 液态玻璃组件库与 iOS 26 光感渐变背景，所有按钮、卡片、侧边栏、分段标签和开关统一为毛玻璃拟态风格，支持浅色 / 深色双主题。
 - **禁用上游自动更新**：移除上游 Cockpit Tools 自动更新检测与安装入口，防止被原版覆盖。
 - **修复启动卡 90% 死循环**：修复 `GlisseButtonEnhancer` 中 `MutationObserver` 同步修改类名导致的微任务死循环，并移除全屏背景 `data-glisse-backdrop` 属性以显著降低空闲 GPU 占用，改用 Chromium/WebView2 原生逐按钮 `backdrop-filter` 折射。
-- **Windows 免安装便携版**：打包为单目录免安装版 `.exe`（压缩包约 63 MB），解压即用，兼容现有 `.cockpit_tools` 本地账号数据目录。
+- **Windows 免安装便携版**：打包为单目录免安装版 `.exe`（压缩包约 63.2 MB），**静态链接 VC++ 运行库（`+crt-static`）**，无需额外安装 Visual C++ Redistributable，解压即用，兼容现有 `.cockpit_tools` 本地账号数据目录。
+- **同步上游 Cockpit Tools v1.6.4 + v1.6.5 核心更新与修复**：
+  - **Antigravity**：全面接入官方 `agy` CLI（统一授权、登录续期、配额查询、唤醒、就地重授权及可复制错误信息/申诉链接）；支持 **Gemini Helium** 模型分组、用量统计与额度估算；用量统计支持 **Orca** 隔离会话与跨盘去重。
+  - **Codex**：唤醒任务执行前自动刷新额度并跳过耗尽账号（不计为失败）；兼容原生 ChatGPT OAuth 账号时支持**远端上下文压缩 V2**；适配原生 Tab 预测与新版运行环境；优化大文件上传队列、语音故障转移与生图池隔离。
+  - **稳定性与体验**：Windows 静态链接 VC++ 运行库与单实例锁、修复退出时 Tao 崩溃与侧边栏展开重播问题、统一路径与日志字体、修复 WorkBuddy 续费异常、移除单账号 10 个标签上限。
+- **新增 Windows 商店版 Muse 多账号切换**（实现参考 [MRtianchao/MuseDock](https://github.com/MRtianchao/MuseDock)，MIT）：原生 Rust 集成，完整支持资料隔离切换、崩溃安全恢复、独立代理与出口 IP 检测。
 
 ---
 
@@ -35,7 +40,7 @@
 
 | 类别 | 支持平台 |
 | --- | --- |
-| **主流 AI IDE / 桌面端** | Antigravity（App / IDE / `agy` CLI）、Claude（Desktop / CLI）、Codex、Cursor、Windsurf、Kiro、GitHub Copilot、Zed、ZCode |
+| **主流 AI IDE / 桌面端** | Antigravity（App / IDE / `agy` CLI）、Claude（Desktop / CLI）、Codex、Cursor、Windsurf、Kiro、GitHub Copilot、Zed、ZCode、**Muse（Windows 商店版）** |
 | **国内与新兴 IDE 套件** | CodeBuddy、CodeBuddy CN、Qoder、Qoder CN、Trae、TraeWork、Trae CN、TraeWork CN、WorkBuddy、WorkBuddy AI、MiniMax Code |
 | **CLI 与聚合客户端** | Grok CLI、T3 Code、Orca、Gemini 桌面版（macOS） |
 
@@ -64,6 +69,13 @@
 - **ZCode / Zed / Qoder / Trae 套件 / WorkBuddy / MiniMax Code**：均支持对应客户端的本机导入、配额/积分查询、切号注入与批量管理。
 - **T3 Code & Orca**：统一管理接入的提供方账号绑定、订阅与真实额度、工作区参数与本机配置导入。
 - **Gemini 桌面版（macOS）**：支持账号授权、额度与 AI 点数查询、切号启动及备注 JSON 导入导出。
+
+### 2.1 Muse 多账号切换与独立代理（Windows）
+参考 [MRtianchao/MuseDock](https://github.com/MRtianchao/MuseDock)（MIT）并以原生 Rust 实现，专门适配 Microsoft Store 商店版 **Muse**（`Facebook.Muse_8xx8rvfyw5nnt`）：
+- **崩溃安全两阶段切换与自动恢复**：切换账号前检测 Muse 及其辅助进程是否退出，通过带记录的两阶段 `LocalState` 资料目录原子交换（支持故障回滚与中断恢复提示）安全隔离各账号登录态与会话数据。
+- **账号级独立 HTTP / SOCKS5 代理**：支持全局默认代理与单账号独立覆盖（跟随默认 / 系统 / HTTP / SOCKS5）；SOCKS5 凭据采用 **Windows 当前用户 DPAPI** 加密存储，启动时自动开启本机回环 HTTP→SOCKS5 转发桥，并随 Muse 退出自动释放。
+- **出口 IP 与归属地检测**：内置代理探测，通过 `https://api.country.is/` 实时验证当前配置或单个账号的出口 IP、国家/地区码与延迟。
+- **MSIX 桌面包代理注入与完整生命周期**：经由 `Invoke-CommandInDesktopPackage` 启动商店版 Muse 并注入 `HTTP_PROXY` / `HTTPS_PROXY` / `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`；支持一键切换并启动、重启应用代理、归档/恢复、已归档账号二次确认永久删除，以及系统托盘快捷入口。
 
 ### 3. 应用多开与多实例隔离（Instances）
 支持 **Antigravity、Codex、Claude、GitHub Copilot（VS Code）、Windsurf、Kiro、Cursor、Grok CLI、CodeBuddy、CodeBuddy CN、Qoder、Trae、WorkBuddy、MiniMax Code、ZCode** 等多平台独立实例管理：
@@ -129,10 +141,10 @@
 
 前往本仓库的 [**Releases**](https://github.com/gdSHAY/ai-multi-account-manager/releases) 下载：
 
-- `RYB-Switch_1.6.3_x64-portable.zip`（约 63 MB，解压即用）
+- `RYB-Switch_1.6.5_x64-portable.zip`（约 63.2 MB，静态链接 VC++ 运行库，解压即用）
 
 **运行环境要求**：
-- Windows 10 / 11（64 位）
+- Windows 10 / 11（64 位），**无需额外安装 Visual C++ Redistributable**（已启用 `+crt-static` 静态链接）
 - 系统内置 **Microsoft Edge WebView2 Runtime**（Windows 11 默认已自带）
 
 **使用说明**：
@@ -191,7 +203,7 @@ npx tauri build --no-bundle
 
 ## 致谢
 
-本项目基于开源项目 **[jlcodes99/cockpit-tools](https://github.com/jlcodes99/cockpit-tools)** 进行二次定制与界面重构，液态毛玻璃组件使用 **[0kzh/glisse](https://github.com/0kzh/glisse)**。
+本项目基于开源项目 **[jlcodes99/cockpit-tools](https://github.com/jlcodes99/cockpit-tools)** 进行二次定制与界面重构，液态毛玻璃组件使用 **[0kzh/glisse](https://github.com/0kzh/glisse)**，Windows 商店版 Muse 多账号隔离切换与代理转发机制参考 **[MRtianchao/MuseDock](https://github.com/MRtianchao/MuseDock)**（MIT）。
 
 同时感谢上游项目参考与集成的开源项目：
 - [lbjlaq/Antigravity-Manager](https://github.com/lbjlaq/Antigravity-Manager)

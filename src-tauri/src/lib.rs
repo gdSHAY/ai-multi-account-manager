@@ -10,6 +10,8 @@ mod utils;
 mod frontend_smoke;
 #[cfg(target_os = "macos")]
 mod macos_login_restore;
+#[cfg(windows)]
+mod windows_startup;
 
 #[cfg(windows)]
 pub fn try_run_antigravity_background_worker() -> Option<i32> {
@@ -350,6 +352,22 @@ pub fn run() {
 
     // Tauri and the tray's window recreation both read this configuration.
     let mut context = create_app_context();
+    #[cfg(windows)]
+    let mut startup_guard = match windows_startup::acquire(&context.config().identifier) {
+        Ok(Some(guard)) => Some(guard),
+        Ok(None) => {
+            logger::log_warn(
+                "[SingleInstance] Timed out waiting for startup, canceling this launch",
+            );
+            return;
+        }
+        Err(err) => {
+            logger::log_warn(&format!(
+                "[SingleInstance] Startup lock unavailable, falling back to the plugin: {err}"
+            ));
+            None
+        }
+    };
     configure_main_window_decorations(context.config_mut(), cfg!(target_os = "linux"));
     let startup_main_window_state = context
         .config_mut()
@@ -532,6 +550,7 @@ pub fn run() {
             tauri::async_runtime::spawn(modules::codex_proxy_catalog::auto_refresh_loop());
             tauri::async_runtime::spawn(commands::account::auto_refresh::run(app.handle().clone()));
             tauri::async_runtime::spawn(modules::account_usage_attribution::run());
+            tauri::async_runtime::spawn(modules::t3code_provider_bindings::workbuddy_sync::run());
             modules::codex_reset_automation::schedule_migration();
             tauri::async_runtime::spawn(modules::codex_subscription_refresh::run());
             tauri::async_runtime::spawn(async {
@@ -1230,6 +1249,7 @@ pub fn run() {
             commands::announcement::announcement_get_sponsor_module,
             commands::announcement::announcement_force_refresh_sponsor_module,
             commands::announcement::announcement_sync_sponsor_routes,
+            commands::remote_config::remote_config_cached_routes,
             commands::remote_config::remote_config_get_state,
             commands::remote_config::remote_config_force_refresh,
             // Group Commands
@@ -1442,6 +1462,8 @@ pub fn run() {
             commands::codex::codex_local_access_get_request_detail,
             commands::codex::codex_local_access_clear_request_affinity,
             commands::codex::codex_local_access_get_request_payload_logging,
+            modules::codex_native_api::large_upload::codex_large_upload_status,
+            modules::codex_native_api::large_upload::codex_large_upload_update,
             commands::codex::codex_local_access_get_request_payload_logging_status,
             commands::codex::codex_local_access_update_request_payload_logging,
             commands::codex::codex_local_access_clear_request_payloads,
@@ -2115,12 +2137,27 @@ pub fn run() {
             commands::antigravity_token_usage::antigravity_set_token_usage_data_dir,
             commands::antigravity_token_usage::antigravity_set_rehydrate_enabled,
             commands::antigravity_token_usage::antigravity_analyze_quota_capacity,
+            commands::muse::muse_get_state,
+            commands::muse::muse_check_status,
+            commands::muse::muse_add_account,
+            commands::muse::muse_update_account,
+            commands::muse::muse_archive_account,
+            commands::muse::muse_delete_account,
+            commands::muse::muse_update_settings,
+            commands::muse::muse_switch_and_launch,
+            commands::muse::muse_focus_or_launch,
+            commands::muse::muse_stop_client,
+            commands::muse::muse_recover_transfer,
+            commands::muse::muse_inspect_proxy,
         ])
         .build(context)
         .expect("error while building tauri application");
 
-    app.run(|app_handle, event| {
+    app.run(move |app_handle, event| {
         match &event {
+            // Ready runs on the acquiring thread, after Tauri creates the configured WebViews.
+            #[cfg(windows)]
+            RunEvent::Ready => drop(startup_guard.take()),
             RunEvent::WindowEvent {
                 label,
                 event: WindowEvent::Destroyed,
@@ -2165,6 +2202,7 @@ pub fn run() {
                     modules::t3code_app_injection::stop_all();
                     modules::antigravity_composer_status::stop_all();
                     modules::codex_proxy_engine::shutdown_all();
+                    modules::muse_proxy::stop_bridge();
                     let app_to_exit = app_handle.clone();
                     tauri::async_runtime::spawn(async move {
                         if tokio::time::timeout(
@@ -2194,6 +2232,7 @@ pub fn run() {
                 modules::t3code_app_injection::stop_all();
                 modules::antigravity_composer_status::stop_all();
                 modules::codex_proxy_engine::shutdown_all();
+                modules::muse_proxy::stop_bridge();
                 tauri::async_runtime::spawn(async {
                     modules::codex_local_access::shutdown_local_access_gateway_for_app_exit().await;
                 });

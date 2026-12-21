@@ -393,6 +393,7 @@ const FALLBACK_PLATFORM_SETTINGS_ORDER: Record<PlatformId, number> = {
   workbuddy_ai: 22,
   zed: 19,
   minimaxcode: 20,
+  muse: 21,
 };
 type ConfigUpdatedEventDetail = {
   source?: string;

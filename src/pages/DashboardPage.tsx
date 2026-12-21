@@ -1,4 +1,5 @@
 import { Button } from 'glisse';
+import { AntigravityRecoveryCancelled, withAntigravityRecovery } from '../services/antigravityRecovery';
 import { refreshAccountBatch, refreshCodexCardAccounts } from '../utils/accountRefreshBatch';
 import { AntigravityLaunchDialog } from '../components/AntigravityLaunchDialog';
 import { AntigravityQuotaForecast } from '../components/antigravity/AntigravityQuotaForecast';
@@ -55,6 +56,11 @@ import {
   resolveEffectiveAntigravityQuota,
   scheduleNextAntigravityQuotaReset,
 } from '../utils/antigravityQuotaReset';
+import { useStaticCountdownNow } from '../hooks/useStaticCountdownNow';
+import {
+  collectAntigravityResetTargetMs,
+  collectCodexResetTargetMs,
+} from '../utils/staticCountdownClock';
 import {
   CodebuddyAccount,
   getCodebuddyQuotaCategoryGroups,
@@ -86,6 +92,8 @@ import {
 import { CursorAccount, getCursorUsage } from '../types/cursor';
 import { GeminiDashboardAccountContent, GeminiDashboardCard } from '../components/gemini/GeminiDashboardCard';
 import { useGeminiAccountStore } from '../stores/useGeminiAccountStore';
+import { MuseDashboardCard } from '../components/muse/MuseDashboardCard';
+import { useMuseAccountStore } from '../stores/useMuseAccountStore';
 import { GrokAccount, getGrokUsage } from '../types/grok';
 import { type ClaudeAccount, isClaudeProviderApiKeyAccount } from '../types/claude';
 import { ZedAccount } from '../types/zed';
@@ -616,8 +624,14 @@ export function DashboardPage({
 
   const geminiAccounts = useGeminiAccountStore((state) => state.accounts);
   const geminiAccountCount = geminiAccounts.length;
+  const museState = useMuseAccountStore((state) => state.state);
+  const museAccountCount = useMemo(
+    () => museState?.accounts.filter((item) => !item.archived).length ?? 0,
+    [museState],
+  );
   React.useEffect(() => {
     if (isPlatformAvailable('gemini_desktop')) void useGeminiAccountStore.getState().fetchAccounts();
+    if (isPlatformAvailable('muse')) void useMuseAccountStore.getState().fetchState();
   }, []);
 
   // Statistics
@@ -641,7 +655,8 @@ export function DashboardPage({
         traeAccounts.length +
         workbuddyAccounts.length +
         workbuddyAiAccounts.length +
-        minimaxCodeAccounts.length,
+        minimaxCodeAccounts.length +
+        museAccountCount,
       antigravity: agAccounts.length,
       codex: codexAccounts.length,
       claude: claudeAccounts.length,
@@ -662,8 +677,9 @@ export function DashboardPage({
       trae_solo_cn: traeAccountsByPlatform.trae_solo_cn.length,
       workbuddy: workbuddyAccounts.length,
       minimaxcode: minimaxCodeAccounts.length,
+      muse: museAccountCount,
     };
-  }, [geminiAccountCount, agAccounts, codexAccounts, claudeAccounts, zedAccounts, githubCopilotAccounts, windsurfAccounts, kiroAccounts, cursorAccounts, grokAccounts, codebuddyAccounts, codebuddyCnAccounts, qoderAccounts, qoderCnAccounts, zcodeAccounts, t3codeAccounts, traeAccounts, traeAccountsByPlatform, workbuddyAccounts, workbuddyAiAccounts, minimaxCodeAccounts]);
+  }, [geminiAccountCount, museAccountCount, agAccounts, codexAccounts, claudeAccounts, zedAccounts, githubCopilotAccounts, windsurfAccounts, kiroAccounts, cursorAccounts, grokAccounts, codebuddyAccounts, codebuddyCnAccounts, qoderAccounts, qoderCnAccounts, zcodeAccounts, t3codeAccounts, traeAccounts, traeAccountsByPlatform, workbuddyAccounts, workbuddyAiAccounts, minimaxCodeAccounts]);
 
   const dashboardAvailableTags = useMemo(() => {
     const tagSet = new Set<string>();
@@ -751,8 +767,9 @@ export function DashboardPage({
     if (refreshing.has(accountId)) return;
     setRefreshing(prev => new Set(prev).add(accountId));
     try {
-      await useAccountStore.getState().refreshQuota(accountId, antigravityRuntimeTarget);
+      await withAntigravityRecovery(accountId, () => useAccountStore.getState().refreshQuota(accountId, antigravityRuntimeTarget));
     } catch (error) {
+      if (error instanceof AntigravityRecoveryCancelled) return;
       console.error('Refresh failed:', error);
     } finally {
       setRefreshing(prev => {
@@ -990,7 +1007,14 @@ export function DashboardPage({
   const handleRefreshAgCard = () => {
     const idsToRefresh = Array.from(new Set([agCurrentAccount?.id, agRecommended?.id].filter(Boolean))) as string[];
     return refreshCardTargets('ag', idsToRefresh, (ids) =>
-      refreshAccountBatch(ids, (id) => useAccountStore.getState().refreshQuota(id, antigravityRuntimeTarget)));
+      refreshAccountBatch(ids, async (id) => {
+        try {
+          await withAntigravityRecovery(id, () => useAccountStore.getState().refreshQuota(id, antigravityRuntimeTarget));
+        } catch (error) {
+          if (error instanceof AntigravityRecoveryCancelled) return 'skipped';
+          throw error;
+        }
+      }));
   };
 
   const handleRefreshZedCard = () => {
@@ -1510,6 +1534,10 @@ export function DashboardPage({
   }, [codexCurrentAccount, codexRecommended, getCodexBalance]);
 
   const canRefreshCodexCard = codexCardRefreshTargets.length > 0;
+  const countdownNowMs = useStaticCountdownNow([
+    ...collectAntigravityResetTargetMs([agCurrentAccount, agRecommended]),
+    ...collectCodexResetTargetMs([codexCurrentAccount, codexRecommended]),
+  ]);
 
   const handleRefreshCodexCard = () => refreshCardTargets('codex', codexCardRefreshTargets, (targets) => {
     const store = useCodexAccountStore.getState();
@@ -2059,7 +2087,7 @@ export function DashboardPage({
   const renderAgAccountContent = (account: Account | null) => {
     if (!account) return emptyAccount(fetchAgAccounts);
 
-    const presentation = buildAntigravityAccountPresentation(account, agDisplayGroups, t);
+    const presentation = buildAntigravityAccountPresentation(account, agDisplayGroups, t, countdownNowMs);
     const maskedEmail = maskAccountText(presentation.displayName);
     const displayName = /@gmail\.com$/i.test(presentation.displayName.trim())
       ? maskedEmail.slice(0, maskedEmail.lastIndexOf('@'))
@@ -2262,7 +2290,7 @@ export function DashboardPage({
       );
     }
 
-    const presentation = buildCodexAccountPresentation(account, t);
+    const presentation = buildCodexAccountPresentation(account, t, countdownNowMs);
     return renderUnifiedAccountCard({
       presentation,
       sublineText: wakeupLabel,
@@ -2546,6 +2574,7 @@ export function DashboardPage({
     workbuddy: stats.workbuddy,
     workbuddy_ai: workbuddyAiAccounts.length,
     minimaxcode: stats.minimaxcode,
+    muse: museAccountCount,
   };
 
   const entryCounts = useMemo(() => {
@@ -2653,6 +2682,7 @@ export function DashboardPage({
       return null;
     }
     if (platformId === 'gemini_desktop') return <GeminiDashboardCard key={platformId} onNavigate={onNavigate} maskAccountText={maskAccountText} hideCardButton={renderHideCardButton(platformId)} />;
+    if (platformId === 'muse') return <MuseDashboardCard key={platformId} onNavigate={onNavigate} hideCardButton={renderHideCardButton(platformId)} />;
     if (platformId === 'antigravity') {
       return (
         <div className="main-card antigravity-card" key={platformId}>

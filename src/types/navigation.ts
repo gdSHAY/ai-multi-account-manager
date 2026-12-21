@@ -31,6 +31,7 @@ export type Page =
   | 'workbuddy'
   | 'workbuddy_ai'
   | 'minimaxcode'
+  | 'muse'
   | 'codex-instances'
   | 'instances'
   | 'accounts'
@@ -73,6 +74,7 @@ export const MAIN_WINDOW_NAVIGABLE_PAGES: readonly Page[] = [
   'workbuddy',
   'workbuddy_ai',
   'minimaxcode',
+  'muse',
   'proxy-management',
   'mcp-manager',
   'skills-manager',
@@ -84,5 +86,7 @@ export function isMainWindowNavigablePage(page: string): page is Page {
 }
 
 export function isPageAvailable(page: string): boolean {
-  return page !== 'gemini-desktop' || isPlatformAvailable('gemini_desktop');
+  if (page === 'gemini-desktop') return isPlatformAvailable('gemini_desktop');
+  if (page === 'muse') return isPlatformAvailable('muse');
+  return true;
 }

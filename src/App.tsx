@@ -8,6 +8,7 @@ import { hydrateDurableUiSettings } from './utils/durableUiSettings';
 import { AppBackground } from './components/AppBackground';
 import { GlisseButtonEnhancer } from './components/GlisseButtonEnhancer';
 import { LinuxWindowTitlebar } from './components/layout/LinuxWindowTitlebar';
+import { WindowsWindowTitlebar } from './components/layout/WindowsWindowTitlebar';
 import { CodexPathRecoveryDialog } from './components/codex/CodexPathRecoveryDialog';
 import { recoverLegacyCodexPath } from './utils/codexPathRecoveryEvents';
 import { listenSafely as listen, subscribeTauriEvent } from "./utils/tauriEventListener";
@@ -43,6 +44,13 @@ import { CodexInstanceLaunchProgressModal } from './components/CodexInstanceLaun
 import { CodexPelicanHost } from './components/codex/pelican/CodexPelicanHost';
 import { AnnouncementHost } from './components/AnnouncementCenter';
 // TopCenterPromoBanner intentionally removed in RYB-Switch
+import { RemoteEnvironmentBanner } from './components/remote-environment/RemoteEnvironmentBanner';
+import { RemoteEnvironmentManageModal } from './components/remote-environment/RemoteEnvironmentManageModal';
+import {
+  isPageSupportedInRemoteEnvironment,
+  LOCAL_ENVIRONMENT_ID,
+  useRemoteEnvironmentStore,
+} from './stores/useRemoteEnvironmentStore';
 import type { QuickSettingsType } from './components/QuickSettingsPopover';
 import type { LogViewerMode } from './components/LogViewerModal';
 import { useMainWindowNavigation } from './hooks/useMainWindowNavigation';
@@ -2215,13 +2223,26 @@ function MainApp() {
     let cleanup: (() => void) | null = null;
     let disposed = false;
 
-    const applyTheme = (newTheme: string) => {
-      if (newTheme === 'system') {
-        const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-        document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
-      } else {
-        document.documentElement.setAttribute('data-theme', newTheme);
+    const syncWindowsTitlebar = (isDark: boolean) => {
+      if (!isWindowsPlatform()) {
+        return;
       }
+      const backgroundColor = window
+        .getComputedStyle(document.documentElement)
+        .getPropertyValue('--bg-primary')
+        .trim();
+      void invoke('sync_main_window_theme', {
+        isDark,
+        backgroundColor: backgroundColor || null,
+      }).catch(() => {});
+    };
+
+    const applyTheme = (newTheme: string): boolean => {
+      const isDark = newTheme === 'system'
+        ? window.matchMedia('(prefers-color-scheme: dark)').matches
+        : newTheme === 'dark';
+      document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
+      return isDark;
     };
 
     const applyUiScale = async (rawScale?: number) => {
@@ -2234,7 +2255,10 @@ function MainApp() {
 
     const watchSystemTheme = () => {
       const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-      const handleChange = () => applyTheme('system');
+      const handleChange = () => {
+        const isDark = applyTheme('system');
+        syncWindowsTitlebar(isDark);
+      };
 
       if (mediaQuery.addEventListener) {
         mediaQuery.addEventListener('change', handleChange);
@@ -2257,7 +2281,7 @@ function MainApp() {
         if (disposed) {
           return;
         }
-        applyTheme(config.theme);
+        const isDark = applyTheme(config.theme);
         try {
           document.documentElement.setAttribute(
             'data-theme-color',
@@ -2266,6 +2290,7 @@ function MainApp() {
         } catch {
           /* ignore */
         }
+        syncWindowsTitlebar(isDark);
         applyReducedMotion(config.reduced_motion_enabled);
         void applyUiScale(config.ui_scale);
         cleanup?.();
@@ -3492,6 +3517,21 @@ function MainApp() {
   const claudeMultiInstanceNeedsExe =
     appPathMissing?.app === 'claude' && appPathMissing.retry?.kind === 'instance';
   const shouldRenderUpdateNotification = false;
+  const activeEnvironmentId = useRemoteEnvironmentStore((state) => state.activeEnvironmentId);
+  const fetchRemoteEnvironments = useRemoteEnvironmentStore((state) => state.fetchEnvironments);
+
+  useEffect(() => {
+    void fetchRemoteEnvironments();
+  }, [fetchRemoteEnvironments]);
+
+  useEffect(() => {
+    if (
+      activeEnvironmentId !== LOCAL_ENVIRONMENT_ID &&
+      !isPageSupportedInRemoteEnvironment(page)
+    ) {
+      setPage('codex');
+    }
+  }, [activeEnvironmentId, page, setPage]);
 
   return (
     <div
@@ -3761,7 +3801,11 @@ function MainApp() {
         </div>
       )}
       
-      {isLinux ? <LinuxWindowTitlebar /> : (
+      {isLinux ? (
+        <LinuxWindowTitlebar />
+      ) : isWindowsPlatform() ? (
+        <WindowsWindowTitlebar />
+      ) : (
         <div className="drag-region" data-tauri-drag-region onMouseDown={handleDragStart} />
       )}
 
@@ -3807,6 +3851,7 @@ function MainApp() {
         />
         <LogViewerModal mode={logViewerMode} onModeChange={setLogViewerMode} />
       </Suspense>
+      <RemoteEnvironmentManageModal />
 
       <div
         className={`main-wrapper${mainWrapperGlide ? ` is-${mainWrapperGlide}` : ''}`}
@@ -3820,6 +3865,18 @@ function MainApp() {
           }
         }}
       >
+        <RemoteEnvironmentBanner
+          page={page}
+          onImportedAccount={(agent) => {
+            if (agent === 'codex') {
+              void useCodexAccountStore.getState().fetchAccounts();
+            } else if (agent === 'claude') {
+              void useClaudeAccountStore.getState().fetchAccounts();
+            } else if (agent === 'antigravity') {
+              void useAccountStore.getState().fetchAccounts();
+            }
+          }}
+        />
         {/* overview 现在是合并后的账号总览页面 */}
         <Suspense fallback={suspenseFallback}>
           <VisibleBootPage when={page === 'dashboard'}>
@@ -3941,16 +3998,16 @@ function MainApp() {
           <VisibleBootPage when={page === 'verification'}>
             <WakeupVerificationPage onNavigate={setPage} />
           </VisibleBootPage>
-          <VisibleBootPage when={page === 'proxy-management'}>
+          <VisibleBootPage when={page === 'proxy-management'} motion>
             <ProxyManagementPage />
           </VisibleBootPage>
-          <VisibleBootPage when={page === '2fa'}>
+          <VisibleBootPage when={page === '2fa'} motion>
             <TwoFactorAuthPage />
           </VisibleBootPage>
-          <VisibleBootPage when={page === 'mcp-manager'}>
+          <VisibleBootPage when={page === 'mcp-manager'} motion>
             <ClientExtensionsPage kind="mcp" />
           </VisibleBootPage>
-          <VisibleBootPage when={page === 'skills-manager'}>
+          <VisibleBootPage when={page === 'skills-manager'} motion>
             <ClientExtensionsPage kind="skills" />
           </VisibleBootPage>
           <VisibleBootPage when={page === 'manual'}>

@@ -9,7 +9,7 @@ const CLIENT_SECRET: &str = match option_env!("ANTIGRAVITY_OAUTH_CLIENT_SECRET")
     None => "",
 };
 pub(crate) const TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
-const DEFAULT_OAUTH_CLIENT_KEY: &str = "antigravity_enterprise";
+pub(super) const DEFAULT_OAUTH_CLIENT_KEY: &str = "antigravity_enterprise";
 const TOKEN_REFRESH_SKEW_SECONDS: i64 = 900;
 pub const AICODE_SCOPE: &str = "https://www.googleapis.com/auth/aicode";
 pub const FLEXIBLE_API_SCOPE: &str = "https://www.googleapis.com/auth/flexible-api";

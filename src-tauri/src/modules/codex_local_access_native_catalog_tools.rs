@@ -29,7 +29,7 @@ fn native_apply_catalog_route_contract(
         // Any of these routes can be selected for the next turn. Never let the
         // first account's metadata mask an incompatible member of this key's pool.
         if search != Some(false) {
-            if let Some(flag) = native_route_tool_search(plan, account, &upstream, remote_templates)
+            if let Some(flag) = native_route_tool_search(collection, plan, account, &upstream, remote_templates)
             {
                 search = Some(flag);
             }
@@ -37,6 +37,9 @@ fn native_apply_catalog_route_contract(
     }
     if let Some(flag) = search {
         model["supports_search_tool"] = json!(flag);
+        if flag && !all_official && model["tool_mode"].is_null() {
+            model["tool_mode"] = json!("direct");
+        }
     }
     if !routed || !all_official {
         codex_protocol::project_public_responses_model(model);
@@ -82,6 +85,7 @@ fn provider_tool_search(base: &str, key: &str, protocol: &str, upstream: &str) -
 }
 
 fn native_route_tool_search(
+    collection: &CodexLocalAccessCollection,
     plan: &NativeModelRoutePlan,
     account: &CodexAccount,
     upstream: &str,
@@ -110,6 +114,18 @@ fn native_route_tool_search(
     }
     if let Some(row) = remote_templates.get(&(account.id.clone(), upstream.to_owned())) {
         return row["supports_search_tool"].as_bool();
+    }
+    // Client tool search is converted to ordinary function calls on this
+    // route. This never enables hosted search or changes Responses passthrough.
+    if account.api_wire_api.as_deref() == Some("chat_completions")
+        && collection.gateway_mode == CodexLocalAccessGatewayMode::Native
+    {
+        if let Some(declared) = native_capability_support(collection, account, upstream, "tool_search_client") {
+            return Some(declared == CodexLocalAccessCapabilitySupport::Supported);
+        }
+        if collection.chat_client_tool_search {
+            return Some(true);
+        }
     }
     provider_tool_search(
         account.api_base_url.as_deref().unwrap_or_default(),
@@ -217,26 +233,53 @@ fn native_official_vision(plan: &NativeModelRoutePlan, account: &CodexAccount) -
                 .is_some_and(|modes| modes.iter().any(|mode| mode == "image")))
 }
 
-fn native_restore_pool_vision(
+fn native_restore_pool_inputs(
     model: &mut Value,
     collection: &CodexLocalAccessCollection,
     key: Option<&CodexLocalAccessApiKey>,
     plan: &NativeModelRoutePlan,
     accounts: &[CodexAccount],
+    remote_templates: &HashMap<(String, String), Value>,
 ) {
-    if !plan.automatic || model["input_modalities"].as_array()
-        .is_some_and(|modes| modes.iter().any(|mode| mode == "image")) {
+    if !plan.automatic {
         return;
     }
     let requires_mapping = native_plan_requires_account_mapping(plan, accounts);
-    if accounts.iter().any(|account| {
-        !account.is_api_key_auth()
-            && (!requires_mapping || native_account_mapped_model(account, &plan.model).is_some())
-            && native_model_visible(collection, key, plan, account)
-            && native_official_vision(plan, account)
-    }) {
-        apply_provider_catalog_image_input(model, true);
+    use CodexLocalAccessCapabilitySupport::{Supported, Unsupported};
+    let mut original = model["supports_image_detail_original"] == true;
+    let mut modes = model["input_modalities"].as_array().cloned().unwrap_or_else(|| vec![json!("text")]);
+    let mut audio = false;
+    let mut official_templates = HashMap::new();
+    for account in accounts {
+        if (requires_mapping && native_account_mapped_model(account, &plan.model).is_none())
+            || !native_model_visible(collection, key, plan, account)
+        {
+            continue;
+        }
+        let Some(id) = native_plan_account_model(plan, account) else { continue };
+        let declared = native_capability_support(collection, account, &id, "audio_input");
+        let template = if account.is_api_key_auth() {
+            remote_templates.get(&(account.id.clone(), id.clone()))
+        } else {
+            official_templates.entry(id).or_insert_with_key(|name| codex_protocol::known_codex_model_template(name)).as_ref()
+        };
+        let supports = |mode: &str| template.as_ref().and_then(|t| t["input_modalities"].as_array())
+            .is_some_and(|items| items.iter().any(|v| v == mode));
+        audio |= match declared {
+            Some(Supported) => true,
+            Some(Unsupported) => false,
+            None => supports("audio"),
+        };
+        if !account.is_api_key_auth() && supports("image") {
+            if !modes.iter().any(|mode| mode == "image") { modes.push(json!("image")); }
+            original |= template.as_ref().is_some_and(|t| t["supports_image_detail_original"] == true);
+        }
+        if original && audio { break; }
     }
+    modes.retain(|mode| mode != "audio");
+    if audio { modes.push(json!("audio")); }
+    model["input_modalities"] = Value::Array(modes);
+    model["supports_image_detail_original"] = json!(original);
 }
 
 fn native_apply_catalog_route_metadata(
@@ -251,7 +294,7 @@ fn native_apply_catalog_route_metadata(
         .filter(|account| account.is_api_key_auth()
             || native_account_mapped_model(account, &plan.model).is_some())
     else {
-        native_restore_pool_vision(model, collection, key, plan, accounts);
+        native_restore_pool_inputs(model, collection, key, plan, accounts, remote_templates);
         return;
     };
     let Some(upstream) = native_plan_account_model(plan, account) else {
@@ -277,7 +320,7 @@ fn native_apply_catalog_route_metadata(
         }
     }
     native_apply_catalog_account_metadata(model, account, &plan.model, &upstream);
-    native_restore_pool_vision(model, collection, key, plan, accounts);
+    native_restore_pool_inputs(model, collection, key, plan, accounts, remote_templates);
 }
 
 fn native_apply_profile_catalog_capabilities(
@@ -742,6 +785,13 @@ fn regression_mixed_vision_and_disabled_image_tools() {
     chat.api_base_url = Some("http://127.0.0.1:1/v1".into());
     chat.api_model_catalog = vec![model.into()];
 
+    let plan = native_model_route_plan(&pool, None, model).unwrap();
+    assert!(!native_selected_catalog_missing(&plan, &chat));
+    let mut missing = chat.clone();
+    missing.api_model_catalog = vec!["gpt-6.2-sol".into()];
+    assert!(native_selected_catalog_missing(&plan, &missing));
+    assert_ne!(model_provider_gateway_test_models(model, &missing.api_model_catalog), missing.api_model_catalog);
+    assert!(!native_selected_catalog_missing(&plan, &official));
     chat.api_model_vision_support.insert(model.into(), false);
     pool.image_generation_mode = CodexLocalAccessImageGenerationMode::Enabled;
     pool.image_generation_account_policies.insert(chat.id.clone(), CodexLocalAccessImageGenerationPolicy::Disabled);
@@ -765,6 +815,10 @@ fn regression_mixed_vision_and_disabled_image_tools() {
         for source in [&catalog, &live] {
             let row = source["models"].as_array().unwrap().iter().find(|row| row["slug"] == model).unwrap();
             assert_eq!(row["input_modalities"].as_array().unwrap().iter().any(|v| v == "image"), vision, "excluded={excluded}");
+            assert_eq!(row["input_modalities"].as_array().unwrap().iter().any(|v| v == "audio"), excluded != "oauth", "audio excluded={excluded}");
+            assert_eq!(row["supports_image_detail_original"], json!(excluded != "oauth"));
+            let public = live["data"].as_array().unwrap().iter().find(|r| r["id"] == model).unwrap();
+            assert_eq!(public["model_info"]["input_modalities"], row["input_modalities"]);
         }
     }
 }
@@ -866,4 +920,48 @@ fn native_prepare_image_body_preserves_client_image_function_for_chat_images_onl
     assert!(res_split["tools"].as_array().unwrap().iter().all(|t| t["type"] != "image_generation"));
     assert_eq!(res_split["tools"][0]["tools"], json!([{"name": "imagegen"}, {"name": "inspect"}]));
     assert_eq!(res_split["tool_choice"], body["tool_choice"]);
+}
+
+#[test]
+fn chat_discovery_uses_client_declarations_for_live_and_attached_catalogs() {
+    let mut pool: CodexLocalAccessCollection = serde_json::from_value(json!({
+        "enabled":true, "port":1455, "apiKey":"fixture", "accountIds":["chat"],
+        "createdAt":1, "updatedAt":1,
+        "capabilityFallback":{"overrides":[
+            {"accountId":"chat","model":"*","capabilities":{"tool_search_client":"supported"}},
+            {"accountId":"chat","model":"glm-5.3","capabilities":{"tool_search_client":"unsupported"}}
+        ]}
+    })).unwrap();
+    pool.gateway_mode = CodexLocalAccessGatewayMode::Native;
+    let mut chat = CodexAccount::new_api_key(
+        "chat".into(), "fixture@example.invalid".into(), "chat-declared-key".into(),
+        CodexApiProviderMode::Custom, Some("http://127.0.0.1:1/v1".into()),
+        None, None, vec!["glm-5.4".into(), "glm-5.3".into()],
+    );
+    chat.api_wire_api = Some("chat_completions".into());
+    let mut disk = codex_protocol::build_codex_client_models_response(&chat.api_model_catalog);
+    let mut check = |pool: &CodexLocalAccessCollection, chat: &CodexAccount, enabled: bool| {
+        let accounts = std::slice::from_ref(chat);
+        let live = native_catalog(pool, None, accounts).unwrap();
+        native_apply_profile_catalog_capabilities(&mut disk, pool, None, accounts);
+        for source in [&disk, &live] {
+            for (model, expected) in [("glm-5.4", enabled), ("glm-5.3", false)] {
+                let row = source["models"].as_array().unwrap().iter()
+                    .find(|row| row["slug"] == model).unwrap();
+                assert_eq!(row["supports_search_tool"], expected, "{model}");
+                if expected { assert_eq!(row["tool_mode"], "direct"); }
+            }
+        }
+    };
+    check(&pool, &chat, true);
+    chat.api_wire_api = Some("responses".into());
+    check(&pool, &chat, false);
+    chat.api_wire_api = Some("chat_completions".into());
+    pool.capability_fallback.overrides.remove(0);
+    check(&pool, &chat, false);
+    pool.chat_client_tool_search = true;
+    let restored = serde_json::from_value(serde_json::to_value(&pool).unwrap()).unwrap();
+    check(&restored, &chat, true);
+    pool.gateway_mode = CodexLocalAccessGatewayMode::Sidecar;
+    check(&pool, &chat, false);
 }

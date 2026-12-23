@@ -301,6 +301,17 @@ fn native_resolve_plan_account_model(
     }
 }
 
+// A temporary provider test adds the tested model to its own catalog.
+// It cannot grant the same model in the saved account's routing policy.
+fn native_selected_catalog_missing(plan: &NativeModelRoutePlan, account: &CodexAccount) -> bool {
+    account.is_api_key_auth()
+        && !native_is_chatgpt_plan_account(account)
+        && native_eligible(account)
+        && plan.account_ids.contains(&account.id)
+        && !automatic_api_service_account_model_slots(account).is_empty()
+        && native_plan_account_model(plan, account).is_none()
+}
+
 fn native_plan_requires_account_mapping(plan: &NativeModelRoutePlan, accounts: &[CodexAccount]) -> bool {
     plan.oauth_only && !plan.codex_catalog.allows_codex_account(&plan.model)
         && accounts.iter().any(|account| {
@@ -833,6 +844,9 @@ fn native_catalog(
                 if key.is_some_and(|key| key.provider_gateway.is_some())
                     && !exposed.eq_ignore_ascii_case(upstream)
                 {
+                    if let Some(fields) = model.as_object_mut() {
+                        codex_protocol::apply_routed_gpt_instructions(fields, upstream);
+                    }
                     apply_provider_upstream_context(model, upstream);
                 }
                 model["prefer_websockets"] = json!(native_catalog_prefers_websockets(
@@ -874,35 +888,40 @@ fn native_catalog(
                     }
                 }
                 native_apply_catalog_account_metadata(model, account, &plan.model, upstream);
-                native_restore_pool_vision(model, collection, key, plan, accounts);
+                native_restore_pool_inputs(model, collection, key, plan, accounts, &remote_templates);
             }
         }
         models.sort_by_key(|model| model["priority"].as_i64().unwrap_or(i64::MAX));
     }
     // The public and Codex client views must advertise the same image input
     // support after the selected route's aliases and metadata have been applied.
-    let client_vision: HashMap<_, _> = value["models"]
+    let client_inputs: HashMap<_, _> = value["models"]
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(|model| {
             let slug = model["slug"].as_str()?;
             let modalities = model["input_modalities"].as_array()?;
-            Some((slug, modalities.iter().any(|value| value == "image")))
+            Some((slug, modalities))
         })
         .collect();
     let public_models = selected
         .iter()
         .map(|(id, upstream, account, plan)| {
-            let vision = client_vision.get(id.as_str()).copied()
+            let inputs = client_inputs.get(id.as_str());
+            let vision = inputs.map(|modes| modes.iter().any(|value| value == "image"))
                 .unwrap_or_else(|| native_catalog_vision(collection, plan, account, upstream));
-            native_public_model_entry(
+            let mut entry = native_public_model_entry(
                 account,
                 id,
                 upstream,
                 remote_templates.get(&(account.id.clone(), upstream.clone())),
                 vision,
-            )
+            );
+            if let Some(modes) = inputs {
+                entry["model_info"]["input_modalities"] = json!(modes);
+            }
+            entry
         })
         .collect::<Vec<_>>();
     value["object"] = json!("list");
@@ -1083,7 +1102,9 @@ async fn native_select_candidate<'a>(
     let Err(error) = &first else {
         return first;
     };
-    let max_wait = Duration::from_millis(host.collection().await?.max_retry_interval_ms);
+    let max_wait = crate::modules::codex_native_api::contract::recoverable_route_cooldown_wait_limit(
+        Duration::from_millis(host.collection().await?.max_retry_interval_ms),
+    );
     let wait = error.owner_quota.as_ref().map_or(error.retry_after, |quota| quota.wait);
     if let Some(wait) = wait.filter(|wait| !wait.is_zero() && *wait <= max_wait) {
         if matches!(
@@ -1236,6 +1257,20 @@ async fn native_select_route_once<'a>(
                 .as_deref()
                 .expect("auxiliary operation checked"),
         ));
+    }
+    if native_api::execution::has_thread_choice() && plan.automatic && !plan.provider
+        && request.auxiliary.as_deref().is_none_or(|op| op == "responses.websocket")
+        && accounts.iter().any(|account| {
+            request.preferred_account_id.as_deref() == Some(account.id.as_str())
+                && native_selected_catalog_missing(&plan, account)
+        })
+    {
+        let message = crate::modules::i18n::translate(
+            &crate::modules::config::get_user_config().language,
+            "common.codexUsage.choiceCatalogMissing", &[],
+        );
+        return Err(native_error(409, "thread_account_unavailable", &message)
+            .with_upstream_not_sent(true));
     }
     let requires_mapping = native_plan_requires_account_mapping(&plan, &accounts);
     accounts.retain(|account| {
@@ -1913,8 +1948,18 @@ fn native_cooldown_error(
     // Codex sleeps through Retry-After even when the gateway has spent its
     // retry budget. Keep longer waits as recovery information in the body.
     let mut error = native_error(503, code, message);
+    let effective_max = if matches!(
+        code,
+        "account_cooling" | "no_available_account" | "usage_limit_reached"
+    ) {
+        crate::modules::codex_native_api::contract::recoverable_route_cooldown_wait_limit(
+            Duration::from_millis(max_retry_interval_ms),
+        )
+    } else {
+        Duration::from_millis(max_retry_interval_ms)
+    };
     if let Some(wait) = wait {
-        if wait <= Duration::from_millis(max_retry_interval_ms) {
+        if wait <= effective_max {
             error = error.with_retry_after(Some(wait));
         } else {
             error = error.with_error_details(json!({"resets_in_seconds": wait.as_secs().max(1)}));

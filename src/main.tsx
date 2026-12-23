@@ -19,6 +19,7 @@ import { applyDurableUiSnapshot, hydrateDurableUiSettings } from "./utils/durabl
 import { installAppScrollbars } from './utils/appScrollbars';
 import 'glisse/styles.css';
 import './styles/scrollbars.css';
+import './components/remote-environment/RemoteEnvironment.css';
 
 initErrorReporter();
 recordFrontendStage("script_loaded");

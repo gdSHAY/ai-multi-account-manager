@@ -20,6 +20,7 @@ pub(crate) enum ResumeTarget {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default, rename_all = "camelCase")]
 pub(crate) struct ResumeSettings {
+    pub on_quota_reset: bool,
     pub enabled: bool,
     pub target: ResumeTarget,
     pub thread_id: Option<Uuid>,
@@ -33,6 +34,7 @@ impl Default for ResumeSettings {
     fn default() -> Self {
         Self {
             enabled: false,
+            on_quota_reset: false,
             target: ResumeTarget::default(),
             thread_id: None,
             prompt: String::new(),
@@ -66,7 +68,7 @@ impl ResumeSettings {
         if !matches!(self.wait_seconds, DEFAULT_WAIT_SECONDS | 60 | 120) {
             return Err("CODEX_SESSION_RESUME_INVALID_WAIT".into());
         }
-        if self.enabled && self.prompt.trim().is_empty() {
+        if (self.enabled || self.on_quota_reset) && self.prompt.trim().is_empty() {
             return Err("CODEX_SESSION_RESUME_PROMPT_REQUIRED".into());
         }
         if self.enabled && self.target == ResumeTarget::Specific && self.thread_id.is_none() {
@@ -80,6 +82,8 @@ impl ResumeSettings {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ActiveDesktopThread {
     pub thread_id: Uuid,
+    #[serde(default)]
+    pub parent_thread_id: Option<Uuid>,
     pub name: Option<String>,
     pub turn: Option<String>,
     pub waiting: bool,
@@ -528,6 +532,7 @@ fn stopped_turns_are_scoped_to_one_instance_and_one_launch() {
             stop: StopWindow { start: 12, end: 14 },
             threads: vec![ActiveDesktopThread {
                 thread_id: id,
+                parent_thread_id: None,
                 name: None,
                 turn: Some("t1".into()),
                 waiting: false,

@@ -6,14 +6,14 @@
 
 <p align="center">
   一款面向多平台 AI IDE / CLI / 桌面端的本地<strong>多账号切换、配额监控、应用多开与扩展管理</strong>工具<br />
-  基于 <a href="https://github.com/jlcodes99/cockpit-tools">Cockpit Tools v1.6.5</a> 定制修改 · <strong>新增 Muse 多账号切换</strong> · <strong>iOS 26 液态毛玻璃 UI</strong> · <strong>零推广 / 零中转站</strong> · <strong>Windows 免安装便携版</strong>
+  基于 <a href="https://github.com/jlcodes99/cockpit-tools">Cockpit Tools v1.6.7</a> 定制修改 · <strong>新增 Muse 多账号切换</strong> · <strong>iOS 26 液态毛玻璃 UI</strong> · <strong>零推广 / 零中转站</strong> · <strong>Windows 免安装便携版</strong>
 </p>
 
 ---
 
 ## 界面预览
 
-| 仪表盘（iOS 26 毛玻璃 + Glisse 按钮） | Muse 多账号与独立代理（Windows） | 应用设置（v1.6.5） |
+| 仪表盘（iOS 26 毛玻璃 + Glisse 按钮） | Muse 多账号与独立代理（Windows） | 应用设置（v1.6.7） |
 | :---: | :---: | :---: |
 | ![RYB-Switch 仪表盘](docs/images/ryb-switch-dashboard.png) | ![RYB-Switch Muse 多账号切换](docs/images/ryb-switch-muse.png) | ![RYB-Switch 应用设置](docs/images/ryb-switch-settings.png) |
 
@@ -27,11 +27,12 @@
 - **iOS 26 + Glisse 液态毛玻璃界面**：引入 [Glisse](https://github.com/0kzh/glisse) 液态玻璃组件库与 iOS 26 光感渐变背景，所有按钮、卡片、侧边栏、分段标签和开关统一为毛玻璃拟态风格，支持浅色 / 深色双主题。
 - **禁用上游自动更新**：移除上游 Cockpit Tools 自动更新检测与安装入口，防止被原版覆盖。
 - **修复启动卡 90% 死循环**：修复 `GlisseButtonEnhancer` 中 `MutationObserver` 同步修改类名导致的微任务死循环，并移除全屏背景 `data-glisse-backdrop` 属性以显著降低空闲 GPU 占用，改用 Chromium/WebView2 原生逐按钮 `backdrop-filter` 折射。
-- **Windows 免安装便携版**：打包为单目录免安装版 `.exe`（压缩包约 63.2 MB），**静态链接 VC++ 运行库（`+crt-static`）**，无需额外安装 Visual C++ Redistributable，解压即用，兼容现有 `.cockpit_tools` 本地账号数据目录。
-- **同步上游 Cockpit Tools v1.6.4 + v1.6.5 核心更新与修复**：
-  - **Antigravity**：全面接入官方 `agy` CLI（统一授权、登录续期、配额查询、唤醒、就地重授权及可复制错误信息/申诉链接）；支持 **Gemini Helium** 模型分组、用量统计与额度估算；用量统计支持 **Orca** 隔离会话与跨盘去重。
-  - **Codex**：唤醒任务执行前自动刷新额度并跳过耗尽账号（不计为失败）；兼容原生 ChatGPT OAuth 账号时支持**远端上下文压缩 V2**；适配原生 Tab 预测与新版运行环境；优化大文件上传队列、语音故障转移与生图池隔离。
-  - **稳定性与体验**：Windows 静态链接 VC++ 运行库与单实例锁、修复退出时 Tao 崩溃与侧边栏展开重播问题、统一路径与日志字体、修复 WorkBuddy 续费异常、移除单账号 10 个标签上限。
+- **Windows 免安装便携版**：打包为单目录免安装版 `.exe`（压缩包约 54.0 MB），**静态链接 VC++ 运行库（`+crt-static`）**，无需额外安装 Visual C++ Redistributable，解压即用，兼容现有 `.cockpit_tools` 本地账号数据目录。
+- **同步上游 Cockpit Tools v1.6.4 ~ v1.6.7 核心更新与修复**：
+  - **SSH 远端环境切换（v1.6.7）**：侧边栏新增「本机环境 / SSH 远端环境」切换器，可直接管理远端 Codex、Claude Code 与 Antigravity 账号，多文件切号支持预校验与失败回滚。
+  - **Antigravity**：默认接入官方 `agy` CLI（统一授权、续期、配额、唤醒、就地重授权、可复制错误信息与申诉链接）；支持 **Gemini Helium** 模型分组/用量统计与 **Orca** 隔离会话统计；v1.6.7 新增可选「旧版授权（兼容模式）」与单账号可选 **Token 直查（风险）**，并优化授权链接复制与偶发刷新失败保留上次额度（同时提示直查违反服务条款第 6 条的风险）；支持选择保留已删除会话的用量统计。
+  - **Codex**：AIGROW 预设新增 `GPT-6.3 Astra`；新增额度历史**账号池总览**（短周期/周额度、建议保留量及未来 8 周周期预测）、会话修复预览与恢复旧备份置顶记录、本地网关最近一次首响耗时显示、额度恢复后可选发送续跑提示；`cockpit-cli` 与 MCP 新增账号标签/分组管理及模型指纹测试（`pelican start --mode fingerprint`）；优化唤醒前额度预检跳过耗尽账号、远端上下文压缩 V2 及大文件上传队列。
+  - **Claude / WorkBuddy / UI 与稳定性**：Claude Desktop 卡片与列表显示订阅状态与续费/到期信息；修复 WorkBuddy AI 启动时部分请求绕过账号代理；设置页拆分「外观」「平台设置」独立页签，代理/2FA/MCP/技能页统一入场动画与按钮样式；Windows 静态链接 VC++ 运行库、单实例锁与 Tao 退出崩溃修复。
 - **新增 Windows 商店版 Muse 多账号切换**（实现参考 [MRtianchao/MuseDock](https://github.com/MRtianchao/MuseDock)，MIT）：原生 Rust 集成，完整支持资料隔离切换、崩溃安全恢复、独立代理与出口 IP 检测。
 
 ---
@@ -141,7 +142,7 @@
 
 前往本仓库的 [**Releases**](https://github.com/gdSHAY/ai-multi-account-manager/releases) 下载：
 
-- `RYB-Switch_1.6.5_x64-portable.zip`（约 63.2 MB，静态链接 VC++ 运行库，解压即用）
+- `RYB-Switch_1.6.7_x64-portable.zip`（约 54.0 MB，静态链接 VC++ 运行库，解压即用）
 
 **运行环境要求**：
 - Windows 10 / 11（64 位），**无需额外安装 Visual C++ Redistributable**（已启用 `+crt-static` 静态链接）

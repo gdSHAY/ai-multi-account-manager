@@ -117,6 +117,8 @@ Older IDE versions with separate SQLite sign-ins can run multiple instances unde
 
 **Windows plugin sign-in**  Windows may open the default instance for a browser callback to `codex://`. If the initiating instance stays disconnected and the default instance logs `pending_state_missing`, start and finish the connection with the intended account in the default instance. For GitHub access in a separate instance, configure and authorize GitHub MCP Server (STDIO) there. This leaves the desktop GitHub plugin disconnected. Keep callback URLs private.
 
+**Codex loses connectivity when Cockpit exits**  For direct sign-in with an official account, select **Use client settings** in the account proxy settings and restart the Codex instance. **Force direct** also works on networks that allow direct access. Instances bound to the local API service still need Cockpit running to handle requests.
+
 Codex also supports parallel multi-instance usage. For example, open two Codex instances, bind different accounts, and handle different projects independently.
 
 - **Isolated Accounts**: Each instance binds a different account and runs independently
@@ -439,6 +441,10 @@ brew install --cask --force cockpit-tools
 
 ### 🛠️ Troubleshooting
 
+#### Missing local projects after switching Codex accounts?
+
+Check the view selector at the top left of the desktop app. If it shows ChatGPT (Work), switch back to **Codex** and check the project list before adding folders again. The two views can show different projects.
+
 #### Windows: Codex setup incomplete
 
 For the specific `helper_sandbox_lock_failed` / `.sandbox-bin` access-denied failure, see the [temporary Codex sandbox recovery guide](docs/codex-windows-sandbox-recovery.md). This is an upstream Codex issue; the recovery tool is read-only by default and offers explicit ownership repair with rollback.
@@ -508,6 +514,19 @@ cockpit-cli account switch codebuddy_cn_cli "account-id" --json
 cockpit-cli api-service members --json
 cockpit-cli api-service add "codex-account-id" --json
 cockpit-cli api-service remove "service-member-account-id" --json
+cockpit-cli pelican start "codex-account-id-1" "codex-account-id-2" --prompt "shared test prompt" --model "gpt-6.3-astra" --effort low --json
+cockpit-cli pelican providers --json
+cockpit-cli pelican start "codex-account-id" --mode fingerprint --model "gpt-6.3-astra" --fingerprint-tokenizer --json
+cockpit-cli pelican start --mode fingerprint --provider-target "provider-id:api-key-id:model-id" --fingerprint-image --json
+cockpit-cli pelican active --json
+cockpit-cli pelican get "batch-id" --json
+cockpit-cli pelican history --json
+cockpit-cli pelican cancel "batch-id" --json
+cockpit-cli account tags "codex-account-id" --add "正常" --remove "降智" --json
+cockpit-cli account groups --json
+cockpit-cli account group add "正常" "codex-account-id" --json
+cockpit-cli account group remove "正常" "codex-account-id" --json
+cockpit-cli account group move --from "降智" --to "正常" "codex-account-id" --json
 ```
 
 - `account platforms` lists the supported target IDs. `account list` returns account IDs, display details, original plan names, and tags. Use an exact account ID from the selected target for quota and switching.
@@ -518,6 +537,8 @@ cockpit-cli api-service remove "service-member-account-id" --json
 - Both queries include `rateLimit` from existing model probe results and associated local WorkBuddy logs. Entries include the model when known, the expected reset time `resetAtMs`, and the confirmed recovery time `recoveredAtMs`. `reset_elapsed` means the expected reset time passed and recovery is pending confirmation. `not_observed` means there are no recent records. `unavailable` means the records could not be read. Queries do not trigger a model probe.
 - `account switch codebuddy_cn_cli` requires CodeBuddy Code CLI to be installed and a running Cockpit desktop version that supports this target. Use an account ID from the list to launch the Chinese-site CLI in Cockpit's configured terminal. The selection applies to that launch only. `cli_launch_dispatched` means the launch command was handed to the terminal.
 - `api-service members` returns the global member list with member and source IDs, routing mode, and paused status. `add` adds saved Codex accounts under the existing local access rules and reports added IDs and skip reasons. `remove` takes the member's `accountId`, reports the IDs it removed, and keeps the saved accounts.
+- `pelican start <account ID>... --prompt <prompt> --model <model> --effort <effort> [--concurrency N] --json` starts a Codex account test (Pelican test) in the desktop app and returns the batch ID immediately; the test consumes quota on the selected accounts. Add `--mode fingerprint` to run the model fingerprint detector instead: `--fingerprint-image` uses rendered prompt images, `--fingerprint-tokenizer` enables differential tokenizer probes, and repeatable `--provider-target "provider-id:api-key-id:model-id"` selects saved model-provider targets (provider-only tests do not need account IDs and may omit `--model`). Fingerprint tests ignore `--prompt` and may omit `--effort`. `pelican providers --json` lists saved provider, API-key and model targets without returning secrets. `pelican active`, `pelican get <batch ID>`, and `pelican history` inspect progress and results. `pelican cancel <batch ID>` stops a test. Benchmark tests require a desktop app that advertises `pelican_tests_v1`; fingerprint tests and the provider list require `pelican_fingerprint_v1`.
+- `account tags <account ID>... --add <tag> --remove <tag> --json` updates one or more Codex accounts' tags. Supply at least one `--add` or `--remove`. Tags are trimmed, lowercased, limited to 20 characters, and deduplicated; other existing tags are preserved. `account groups --json` lists Codex groups and member account IDs. `account group add/remove/move` changes membership by group ID or unique group name. Add and remove preserve other group memberships. Move uses `--from` and `--to`, transfers only selected accounts currently in the source group, and preserves unrelated groups. These operations require a desktop app that advertises `codex_account_organization_v1`.
 - The new commands write JSON to stdout. Use `--json` for compact, single-line output. Failures use a nonzero exit code and stderr. The original top-level `list` and `switch` retain their existing standalone platform support.
 
 #### Local MCP and Agent Skill
@@ -530,7 +551,7 @@ On macOS or Windows, install or update the command under **Settings → About �
 codex mcp add cockpit-tools -- "/absolute/path/to/cockpit-cli" mcp
 ```
 
-Account operations use the Cockpit desktop app running on the same machine, under the same OS user and data profile. The tools list platforms and accounts, read stored quota, request live refreshes, switch accounts, and list, add or remove Codex API Service members. `list_platforms` also works against the CLI's own supported target list. Switches can start or restart clients and return the actual effect and warnings.
+Account operations use the Cockpit desktop app running on the same machine, under the same OS user and data profile. The tools list platforms and accounts, read stored quota, request live refreshes, switch accounts, start, inspect and stop Codex account tests, and list, add or remove Codex API Service members. `list_platforms` also works against the CLI's own supported target list. Switches can start or restart clients and return the actual effect and warnings.
 
 Select **Export skill** to save `SKILL.md`, or run `cockpit-cli skill` to get the same [cockpit-local skill](skills/cockpit-local/SKILL.md). Save the file in a `cockpit-local` skill directory used by your client. The skill can use the connected MCP server or invoke the equivalent CLI commands with `--json`.
 
@@ -547,6 +568,33 @@ Select **Export skill** to save `SKILL.md`, or run `cockpit-cli skill` to get th
 If you find this project useful, consider supporting it here: [☕ Donate](docs/DONATE.en.md)
 
 Every bit of support helps sustain open-source development. Thank you!
+
+---
+
+## 👥 Core Contributors
+
+Thank you to the developers who have helped shape Cockpit Tools.
+
+<table>
+  <tr>
+    <td align="center" width="16%"><a href="https://github.com/puzi12138"><img src="https://github.com/puzi12138.png?size=120" width="60" alt="" /><br /><sub>puzi12138</sub></a></td>
+    <td align="center" width="16%"><a href="https://github.com/fx-an"><img src="https://github.com/fx-an.png?size=120" width="60" alt="" /><br /><sub>fx-an</sub></a></td>
+    <td align="center" width="16%"><a href="https://github.com/Jonesxq"><img src="https://github.com/Jonesxq.png?size=120" width="60" alt="" /><br /><sub>Jonesxq</sub></a></td>
+    <td align="center" width="16%"><a href="https://github.com/lcpdeb"><img src="https://github.com/lcpdeb.png?size=120" width="60" alt="" /><br /><sub>lcpdeb</sub></a></td>
+    <td align="center" width="16%"><a href="https://github.com/xhrxgr"><img src="https://github.com/xhrxgr.png?size=120" width="60" alt="" /><br /><sub>xhrxgr</sub></a></td>
+    <td align="center" width="16%"><a href="https://github.com/kin001"><img src="https://github.com/kin001.png?size=120" width="60" alt="" /><br /><sub>kin001</sub></a></td>
+  </tr>
+  <tr>
+    <td align="center" width="16%"><a href="https://github.com/xdd666t"><img src="https://github.com/xdd666t.png?size=120" width="60" alt="" /><br /><sub>xdd666t</sub></a></td>
+    <td align="center" width="16%"><a href="https://github.com/CLBF5201314"><img src="https://github.com/CLBF5201314.png?size=120" width="60" alt="" /><br /><sub>CLBF5201314</sub></a></td>
+    <td align="center" width="16%"><a href="https://github.com/Ac-spider"><img src="https://github.com/Ac-spider.png?size=120" width="60" alt="" /><br /><sub>Ac-spider</sub></a></td>
+    <td align="center" width="16%"><a href="https://github.com/mikessslx"><img src="https://github.com/mikessslx.png?size=120" width="60" alt="" /><br /><sub>mikessslx</sub></a></td>
+    <td align="center" width="16%"><a href="https://github.com/whisperLiang"><img src="https://github.com/whisperLiang.png?size=120" width="60" alt="" /><br /><sub>whisperLiang</sub></a></td>
+    <td align="center" width="16%"><a href="https://github.com/SkyblueeeLabs"><img src="https://github.com/SkyblueeeLabs.png?size=120" width="60" alt="" /><br /><sub>SkyblueeeLabs</sub></a></td>
+  </tr>
+</table>
+
+[View all contributors →](https://github.com/jlcodes99/cockpit-tools/graphs/contributors)
 
 ---
 

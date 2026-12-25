@@ -884,7 +884,18 @@ fn normalize_antigravity_metadata_root(path: &Path) -> Option<PathBuf> {
 
     #[cfg(unix)]
     let normalized = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    #[cfg(not(unix))]
+    #[cfg(target_os = "windows")]
+    let normalized = if path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("lnk"))
+    {
+        crate::modules::process::resolve_windows_antigravity_lnk(path, true)
+            .or_else(|| crate::modules::process::resolve_windows_antigravity_lnk(path, false))
+            .unwrap_or_else(|| path.to_path_buf())
+    } else {
+        path.to_path_buf()
+    };
+    #[cfg(all(not(unix), not(target_os = "windows")))]
     let normalized = path.to_path_buf();
     crate::modules::process::antigravity_install_root_from_path(&normalized)
 }

@@ -563,11 +563,170 @@ fn is_windows_antigravity_ide_main_executable(name: &str, exe_path: &str) -> boo
 }
 
 #[cfg(target_os = "windows")]
+fn resolve_windows_lnk_target_and_workdir(
+    lnk_path: &Path,
+) -> Option<(Option<std::path::PathBuf>, Option<std::path::PathBuf>)> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::core::{Interface, PCWSTR};
+    use windows::Win32::Foundation::{RPC_E_CHANGED_MODE, S_FALSE, S_OK};
+    use windows::Win32::System::Com::{
+        CoCreateInstance, CoInitializeEx, CoUninitialize, IPersistFile, CLSCTX_INPROC_SERVER,
+        COINIT_APARTMENTTHREADED, STGM_READ,
+    };
+    use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
+
+    struct ComGuard {
+        should_uninit: bool,
+    }
+    impl Drop for ComGuard {
+        fn drop(&mut self) {
+            if self.should_uninit {
+                unsafe { CoUninitialize() };
+            }
+        }
+    }
+
+    let hr = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+    let _guard = if hr == S_OK || hr == S_FALSE {
+        ComGuard {
+            should_uninit: true,
+        }
+    } else if hr == RPC_E_CHANGED_MODE {
+        ComGuard {
+            should_uninit: false,
+        }
+    } else {
+        return None;
+    };
+
+    let wide: Vec<u16> = lnk_path
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+
+    unsafe {
+        let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).ok()?;
+        let persist: IPersistFile = link.cast().ok()?;
+        persist.Load(PCWSTR(wide.as_ptr()), STGM_READ).ok()?;
+
+        let mut target_buf = vec![0u16; 1024];
+        let target_path = if link
+            .GetPath(&mut target_buf, std::ptr::null_mut(), 0)
+            .is_ok()
+        {
+            let len = target_buf
+                .iter()
+                .position(|&c| c == 0)
+                .unwrap_or(target_buf.len());
+            let s = String::from_utf16_lossy(&target_buf[..len]);
+            let trimmed = s.trim();
+            (!trimmed.is_empty()).then(|| std::path::PathBuf::from(trimmed))
+        } else {
+            None
+        };
+
+        let mut workdir_buf = vec![0u16; 1024];
+        let work_dir = if link.GetWorkingDirectory(&mut workdir_buf).is_ok() {
+            let len = workdir_buf
+                .iter()
+                .position(|&c| c == 0)
+                .unwrap_or(workdir_buf.len());
+            let s = String::from_utf16_lossy(&workdir_buf[..len]);
+            let trimmed = s.trim();
+            (!trimmed.is_empty()).then(|| std::path::PathBuf::from(trimmed))
+        } else {
+            None
+        };
+
+        Some((target_path, work_dir))
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn is_valid_windows_antigravity_legacy_exe(path: &Path) -> bool {
+    if !path.is_file() {
+        return false;
+    }
+    if !path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"))
+    {
+        return false;
+    }
+    let lower = path
+        .to_string_lossy()
+        .to_ascii_lowercase()
+        .replace(['-', '_'], " ");
+    if lower.contains("antigravity ide") {
+        return false;
+    }
+    let known_name = path.file_name().is_some_and(|name| {
+        ["Antigravity.exe", "Electron.exe"]
+            .iter()
+            .any(|exe| name.to_string_lossy().eq_ignore_ascii_case(exe))
+    });
+    known_name || lower.contains("antigravity")
+}
+
+#[cfg(target_os = "windows")]
+fn is_valid_windows_antigravity_ide_exe(path: &Path) -> bool {
+    if !path.is_file() {
+        return false;
+    }
+    let lower = path.to_string_lossy().to_ascii_lowercase();
+    lower.ends_with("\\antigravity ide.exe") || lower.ends_with("\\antigravity-ide.exe")
+}
+
+#[cfg(target_os = "windows")]
+pub(crate) fn resolve_windows_antigravity_lnk(path: &Path, legacy: bool) -> Option<std::path::PathBuf> {
+    if !path.is_file()
+        || !path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("lnk"))
+    {
+        return None;
+    }
+    let (target_path, work_dir) = resolve_windows_lnk_target_and_workdir(path)?;
+    if let Some(target) = target_path {
+        if legacy {
+            if is_valid_windows_antigravity_legacy_exe(&target) {
+                return Some(target);
+            }
+        } else if is_valid_windows_antigravity_ide_exe(&target) {
+            return Some(target);
+        }
+    }
+    if let Some(dir) = work_dir {
+        if dir.is_dir() {
+            let names: &[&str] = if legacy {
+                &["Antigravity.exe", "Electron.exe"]
+            } else {
+                &["Antigravity IDE.exe", "antigravity-ide.exe"]
+            };
+            if let Some(found) = names
+                .iter()
+                .map(|name| dir.join(name))
+                .find(|candidate| candidate.is_file())
+            {
+                return Some(found);
+            }
+        }
+    }
+    None
+}
+
+#[cfg(target_os = "windows")]
 fn resolve_windows_antigravity_ide_custom_path(path_str: &str) -> Option<std::path::PathBuf> {
     let path = std::path::PathBuf::from(path_str);
     if path.is_file() {
-        let lower = path.to_string_lossy().to_ascii_lowercase();
-        if lower.ends_with("\\antigravity ide.exe") || lower.ends_with("\\antigravity-ide.exe") {
+        if path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("lnk"))
+        {
+            return resolve_windows_antigravity_lnk(&path, false);
+        }
+        if is_valid_windows_antigravity_ide_exe(&path) {
             return Some(path);
         }
         return None;
@@ -2513,18 +2672,24 @@ fn resolve_antigravity_configured_path(custom: &str, legacy: bool) -> Option<std
             return resolve_windows_antigravity_ide_custom_path(custom);
         }
         let path = std::path::PathBuf::from(custom);
+        if path.is_file() {
+            if path
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("lnk"))
+            {
+                return resolve_windows_antigravity_lnk(&path, true);
+            }
+            return is_valid_windows_antigravity_legacy_exe(&path).then_some(path);
+        }
         let lower = custom.to_ascii_lowercase().replace(['-', '_'], " ");
         if lower.contains("antigravity ide") {
             return None;
         }
         let names = ["Antigravity.exe", "Electron.exe"];
-        if path.is_file() {
-            let known_name = path.file_name().is_some_and(|name| {
-                names.iter().any(|exe| name.to_string_lossy().eq_ignore_ascii_case(exe))
-            });
-            return (known_name || lower.contains("antigravity")).then_some(path);
-        }
-        names.into_iter().map(|name| path.join(name)).find(|candidate| candidate.is_file())
+        names
+            .into_iter()
+            .map(|name| path.join(name))
+            .find(|candidate| candidate.is_file())
     }
 
     #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
@@ -3887,5 +4052,110 @@ mod codex_macos_hash_reverse_lookup_tests {
         assert_ne!(hash_a, hash_b);
         std::fs::remove_dir_all(&a).ok();
         std::fs::remove_dir_all(&b).ok();
+    }
+}
+
+#[cfg(all(test, target_os = "windows"))]
+mod antigravity_lnk_resolution_tests {
+    use super::*;
+
+    fn save_lnk(lnk_path: &Path, target: &Path, args: &str, work_dir: Option<&Path>) {
+        use std::os::windows::ffi::OsStrExt;
+        use windows::core::{Interface, PCWSTR};
+        use windows::Win32::Foundation::{RPC_E_CHANGED_MODE, S_FALSE, S_OK};
+        use windows::Win32::System::Com::{
+            CoCreateInstance, CoInitializeEx, CoUninitialize, IPersistFile, CLSCTX_INPROC_SERVER,
+            COINIT_APARTMENTTHREADED,
+        };
+        use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
+
+        fn to_wide(s: &std::ffi::OsStr) -> Vec<u16> {
+            s.encode_wide().chain(std::iter::once(0)).collect()
+        }
+
+        let hr = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+        let should_uninit = hr == S_OK || hr == S_FALSE;
+        assert!(should_uninit || hr == RPC_E_CHANGED_MODE, "CoInitializeEx failed: {hr:?}");
+        unsafe {
+            let link: IShellLinkW =
+                CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).expect("ShellLink");
+            let t_wide = to_wide(target.as_os_str());
+            link.SetPath(PCWSTR(t_wide.as_ptr())).expect("SetPath");
+            if !args.is_empty() {
+                let a_wide = to_wide(std::ffi::OsStr::new(args));
+                link.SetArguments(PCWSTR(a_wide.as_ptr()))
+                    .expect("SetArguments");
+            }
+            if let Some(wd) = work_dir {
+                let w_wide = to_wide(wd.as_os_str());
+                link.SetWorkingDirectory(PCWSTR(w_wide.as_ptr()))
+                    .expect("SetWorkingDirectory");
+            }
+            let persist: IPersistFile = link.cast().expect("IPersistFile");
+            let p_wide = to_wide(lnk_path.as_os_str());
+            persist.Save(PCWSTR(p_wide.as_ptr()), true).expect("Save");
+            if should_uninit {
+                CoUninitialize();
+            }
+        }
+    }
+
+    #[test]
+    fn rejects_non_exe_script_paths() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let vbs = dir.path().join("Antigravity-Proxy.vbs");
+        std::fs::write(&vbs, "' dummy").expect("write vbs");
+        assert_eq!(
+            resolve_antigravity_configured_path(&vbs.to_string_lossy(), true),
+            None
+        );
+    }
+
+    #[test]
+    fn resolves_direct_exe_lnk_shortcut() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let exe = dir.path().join("Antigravity.exe");
+        std::fs::write(&exe, b"MZ").expect("write exe");
+        let lnk = dir.path().join("Antigravity.lnk");
+        save_lnk(&lnk, &exe, "", None);
+
+        let resolved = resolve_antigravity_configured_path(&lnk.to_string_lossy(), true)
+            .expect("should resolve direct .lnk");
+        assert_eq!(
+            resolved.to_string_lossy().to_ascii_lowercase(),
+            exe.to_string_lossy().to_ascii_lowercase()
+        );
+    }
+
+    #[test]
+    fn resolves_proxy_wrapper_lnk_via_working_directory() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let app_dir = dir.path().join("antigravity");
+        std::fs::create_dir_all(&app_dir).expect("mkdir app_dir");
+        let exe = app_dir.join("Antigravity.exe");
+        std::fs::write(&exe, b"MZ").expect("write exe");
+        let lnk = dir.path().join("Antigravity.lnk");
+        let wscript = Path::new(r"C:\Windows\System32\wscript.exe");
+        save_lnk(&lnk, wscript, "\"dummy.vbs\"", Some(&app_dir));
+
+        let resolved = resolve_antigravity_configured_path(&lnk.to_string_lossy(), true)
+            .expect("should resolve proxy wrapper .lnk via WorkingDirectory");
+        assert_eq!(
+            resolved.to_string_lossy().to_ascii_lowercase(),
+            exe.to_string_lossy().to_ascii_lowercase()
+        );
+    }
+
+    #[test]
+    fn returns_none_for_lnk_without_antigravity_target_or_workdir() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let lnk = dir.path().join("Antigravity.lnk");
+        let wscript = Path::new(r"C:\Windows\System32\wscript.exe");
+        save_lnk(&lnk, wscript, "\"dummy.vbs\"", None);
+
+        assert_eq!(
+            resolve_antigravity_configured_path(&lnk.to_string_lossy(), true),
+            None
+        );
     }
 }

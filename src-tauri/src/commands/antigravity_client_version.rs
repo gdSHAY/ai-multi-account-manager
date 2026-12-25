@@ -36,14 +36,28 @@ impl Client {
                 "antigravity_ide",
             ),
         };
-        let root =
-            normalize_antigravity_metadata_root(&path).ok_or("ANTIGRAVITY_VERSION_UNKNOWN")?;
+        let root = normalize_antigravity_metadata_root(&path).ok_or_else(|| {
+            crate::modules::logger::log_warn(&format!(
+                "[Antigravity Version] 无法确定安装根目录: target={target}, path={}",
+                path.display()
+            ));
+            "ANTIGRAVITY_VERSION_UNKNOWN"
+        })?;
         let mut version =
             read_antigravity_root_file_metadata(&root, Some(target)).map(|v| v.version);
         if version.is_none() && matches!(self, Self::Desktop) {
             version = super::antigravity_desktop_version_at(&root);
         }
-        self.check(version.as_deref())
+        let result = self.check(version.as_deref());
+        if let Err(ref code) = result {
+            crate::modules::logger::log_warn(&format!(
+                "[Antigravity Version] 客户端版本校验失败: target={target}, path={}, root={}, version={:?}, code={code}",
+                path.display(),
+                root.display(),
+                version
+            ));
+        }
+        result
     }
 
     async fn ensure(self) -> Result<(), String> {

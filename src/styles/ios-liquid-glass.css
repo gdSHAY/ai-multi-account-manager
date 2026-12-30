@@ -495,6 +495,63 @@ textarea {
   white-space: nowrap;
 }
 
+/* Antigravity account card: credits left + full untruncated refresh/switch time right */
+.accounts-page .antigravity-credits-time-row {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+  width: 100%;
+  min-width: 0;
+}
+
+.accounts-page .antigravity-credits-time-row .quota-credits-field {
+  margin-top: 0;
+  flex: 0 0 auto;
+}
+
+.accounts-page .antigravity-credits-time-row .account-last-used {
+  flex: 0 0 auto;
+  margin-left: auto;
+  max-width: none;
+  padding: 0;
+  font: 11px var(--font-sans);
+  letter-spacing: normal;
+  opacity: 1;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.accounts-page .antigravity-credits-time-row .account-last-used .alu-dropdown {
+  max-width: none;
+  width: auto;
+  flex: 0 0 auto;
+}
+
+.accounts-page .antigravity-credits-time-row .account-last-used .alu-dropdown .single-select-dropdown-trigger {
+  padding: 2px 4px;
+  gap: 4px;
+  white-space: nowrap;
+  min-height: 22px;
+  width: auto;
+  max-width: none;
+}
+
+.accounts-page .antigravity-credits-time-row .account-last-used .alu-dropdown .single-select-dropdown-value {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ryb-glisse-btn,
   .ryb-brand-icon,

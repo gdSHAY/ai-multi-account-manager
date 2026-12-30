@@ -1176,7 +1176,7 @@ pub async fn mark_announcement_as_read(id: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub async fn mark_all_announcements_as_read() -> Result<(), String> {
+pub async fn mark_all_announcements_as_read(_ids: Vec<String>) -> Result<(), String> {
     let current_version = env!("CARGO_PKG_VERSION");
     let locale = config::get_user_config().language.to_lowercase();
     let raw_payload = load_announcements_raw().await?;

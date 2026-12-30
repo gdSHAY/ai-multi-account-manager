@@ -2616,18 +2616,9 @@ fn apply_forced_login_method_to_config_toml(
     let mut doc = crate::modules::codex_config_format::read_codex_config_doc_from_str(&existing)
         .map_err(|e| format!("解析 config.toml 失败: {}", e))?;
 
-    let current = doc
-        .get(CODEX_CONFIG_FORCED_LOGIN_METHOD_KEY)
-        .and_then(|item| item.as_str())
-        .map(|value| value.trim().to_ascii_lowercase());
-    let Some(current) = current else {
-        return Ok(false);
-    };
-    if current == target {
+    if !crate::modules::codex_client_policy::align_login_method(&mut doc, target) {
         return Ok(false);
     }
-
-    doc[CODEX_CONFIG_FORCED_LOGIN_METHOD_KEY] = value(target);
     migrate_retired_chatgpt_default_in_doc(base_dir, &mut doc);
     let content = crate::modules::codex_config_format::codex_config_doc_to_string(&mut doc);
     crate::modules::codex_config_format::write_codex_config_toml_atomic(&config_path, &content)
@@ -2876,11 +2867,11 @@ fn write_api_provider_to_config_toml_with_options(
             let provider_table = model_providers[provider_id]
                 .as_table_mut()
                 .ok_or("config.toml 中目标 provider 不是合法表结构")?;
+            crate::modules::codex_config_format::project_websocket_default(provider_table, base_url, false);
             provider_table["name"] = value(provider_name);
             provider_table["base_url"] = value(base_url);
             provider_table["wire_api"] = value(CODEX_PROVIDER_WIRE_API);
             provider_table["requires_openai_auth"] = value(false);
-            provider_table["supports_websockets"] = value(false);
         }
     }
 
@@ -3746,6 +3737,7 @@ fn write_api_key_bearer_provider_override_to_config_toml(
     let was_loopback = is_loopback_http_base_url(
         provider_table.get("base_url").and_then(toml_edit::Item::as_str),
     );
+    crate::modules::codex_config_format::project_websocket_default(provider_table, base_url, supports_websockets);
     provider_table["name"] = value(provider_name);
     provider_table["base_url"] = value(base_url);
     provider_table["wire_api"] = value(wire_api);
@@ -3754,7 +3746,6 @@ fn write_api_key_bearer_provider_override_to_config_toml(
     // - 绑定 OAuth 的本地 API：require=true（显示账号）+ actor + chat disable（生图走本地）
     provider_table["requires_openai_auth"] = value(require_openai_auth);
     provider_table[CODEX_CONFIG_EXPERIMENTAL_BEARER_TOKEN_KEY] = value(bearer_token);
-    provider_table["supports_websockets"] = value(supports_websockets);
     let is_local_access_loopback = provider_config.provider_id.as_deref()
         == Some(CODEX_RUNTIME_MODEL_PROVIDER_ID)
         && is_loopback_http_base_url(Some(base_url));
@@ -3904,11 +3895,11 @@ fn write_deepseek_official_responses_runtime_to_dir(
     let provider_table = model_providers[DEEPSEEK_PROVIDER_ID]
         .as_table_mut()
         .ok_or("无法写入 DeepSeek provider")?;
+    crate::modules::codex_config_format::project_websocket_default(provider_table, DEEPSEEK_API_BASE_URL, false);
     provider_table["name"] = value("DeepSeek");
     provider_table["base_url"] = value(DEEPSEEK_API_BASE_URL);
     provider_table["wire_api"] = value(CODEX_PROVIDER_WIRE_API);
     provider_table["requires_openai_auth"] = value(false);
-    provider_table["supports_websockets"] = value(false);
     provider_table[CODEX_CONFIG_EXPERIMENTAL_BEARER_TOKEN_KEY] = value(api_key.as_str());
     remove_imagegen_headers(provider_table);
 

@@ -6,7 +6,7 @@ const UI_CONFIG_STORAGE_KEY = "agtools.ui_config.v1";
 export type TimeDisplayMode = "switch" | "refresh";
 
 export interface UiConfigState {
-  /** 账号卡片时间区域显示内容：'switch' 切换时间（默认），'refresh' 刷新时间 */
+  /** 账号卡片时间区域显示内容：'refresh' 刷新时间（默认），'switch' 切换时间 */
   timeDisplayMode: TimeDisplayMode;
   setTimeDisplayMode: (value: TimeDisplayMode) => void;
   /**
@@ -27,18 +27,18 @@ interface PersistedUiConfig {
 function loadUiConfig(): { timeDisplayMode: TimeDisplayMode } {
   try {
     const raw = readDurableUiSetting(UI_CONFIG_STORAGE_KEY);
-    if (!raw) return { timeDisplayMode: "switch" };
+    if (!raw) return { timeDisplayMode: "refresh" };
     const parsed = JSON.parse(raw) as PersistedUiConfig;
-    if (parsed.timeDisplayMode === "refresh") {
-      return { timeDisplayMode: "refresh" };
-    }
     if (parsed.timeDisplayMode === "switch") {
       return { timeDisplayMode: "switch" };
     }
-    // ponytail: 默认"原来的时间"=切换时间（last_used）
-    return { timeDisplayMode: "switch" };
+    if (parsed.timeDisplayMode === "refresh") {
+      return { timeDisplayMode: "refresh" };
+    }
+    // 默认优先显示刷新时间
+    return { timeDisplayMode: "refresh" };
   } catch {
-    return { timeDisplayMode: "switch" };
+    return { timeDisplayMode: "refresh" };
   }
 }
 

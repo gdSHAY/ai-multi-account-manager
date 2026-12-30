@@ -1,5 +1,4 @@
 import { ReactNode } from 'react';
-import { TFunction } from 'i18next';
 import { PlatformId } from '../types/platform';
 import { AntigravityIcon } from '../components/icons/AntigravityIcon';
 import { AntigravityIdeIcon } from '../components/icons/AntigravityIdeIcon';
@@ -20,67 +19,9 @@ import { ZedIcon } from '../components/icons/ZedIcon';
 import { ZcodeIcon } from '../components/icons/ZcodeIcon';
 import { T3CodeIcon } from '../components/icons/T3CodeIcon';
 import { OrcaIcon } from '../components/icons/OrcaIcon';
+
 import { MuseIcon } from '../components/icons/MuseIcon';
-export function getPlatformLabel(platformId: PlatformId, _t: TFunction): string {
-  switch (platformId) {
-    case 'antigravity':
-      return 'Antigravity';
-    case 'antigravity_ide':
-      return 'Antigravity IDE';
-    case 'gemini_desktop':
-      return _t('nav.gemini');
-    case 'codex':
-      return 'Codex';
-    case 'codex_api_service':
-      return _t('codex.apiService.navTitle', 'Codex API Service');
-    case 'claude_manager':
-      return 'Claude';
-    case 'zed':
-      return 'Zed';
-    case 'github-copilot':
-      return 'GitHub Copilot';
-    case 'windsurf':
-      return 'Devin';
-    case 'kiro':
-      return 'Kiro';
-    case 'cursor':
-      return 'Cursor';
-    case 'grok':
-      return 'Grok CLI';
-    case 'codebuddy':
-      return 'CodeBuddy';
-    case 'codebuddy_cn':
-      return _t('nav.codebuddyCn', 'CodeBuddy CN');
-    case 'qoder_cn':
-      return _t('nav.qoderCn', 'Qoder CN');
-    case 'qoder':
-      return _t('nav.qoder', 'Qoder');
-    case 'zcode':
-      return 'ZCode';
-    case 't3code':
-      return 'T3 Code';
-    case 'orca':
-      return 'Orca';
-    case 'trae':
-      return _t('nav.trae', 'Trae');
-    case 'trae_solo':
-      return _t('nav.traeSolo', 'TraeWork');
-    case 'trae_cn':
-      return _t('nav.traeCn', 'Trae CN');
-    case 'trae_solo_cn':
-      return _t('nav.traeSoloCn', 'TraeWork CN');
-    case 'workbuddy':
-      return 'WorkBuddy';
-    case 'workbuddy_ai':
-      return _t('nav.workbuddyAi');
-    case 'minimaxcode':
-      return 'MiniMax Code';
-    case 'muse':
-      return _t('nav.muse', 'Muse');
-    default:
-      return platformId;
-  }
-}
+export { getPlatformLabel } from './platformLabel';
 
 export function renderPlatformIcon(platformId: PlatformId, size = 20): ReactNode {
   switch (platformId) {
@@ -136,7 +77,7 @@ export function renderPlatformIcon(platformId: PlatformId, size = 20): ReactNode
     case 'minimaxcode':
       return <MinimaxCodeIcon style={{ width: size, height: size }} />;
     case 'muse':
-      return <MuseIcon style={{ width: size, height: size }} />;
+      return <MuseIcon size={size} />;
     default:
       return null;
   }
